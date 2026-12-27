@@ -1527,3 +1527,44 @@ fn tags_from_the_keyboard(cx: &mut TestAppContext, row: bool) {
     let in_files = cx.update(|window, cx| view.read(cx).focus_handle(cx).is_focused(window));
     assert!(in_files, "the keyboard is back in the files");
 }
+
+#[gpui::test]
+fn the_audit_menu_never_converts_or_clears_a_same_named_personal_tag(cx: &mut TestAppContext) {
+    use arke_core::tags::AuditStatus;
+    let fs = FakeFs::new();
+    let dir = "invoices";
+    fs.insert_dir(dir, vec![file("a.txt", 3)]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "invoices", loaded(dir));
+    let path = Path::new(dir).join("a.txt");
+    let (label, _) = crate::tags::audit::preset(AuditStatus::Review);
+    let personal = make(cx, &label);
+    cx.update(|_, cx| {
+        TagStore::global(cx).update(cx, |store, cx| {
+            store.set(std::slice::from_ref(&path), personal, true, cx);
+        });
+    });
+    wait_tags(cx, &path, &[&label]);
+    right_click(&view, cx, Some(0));
+    super::popup_menus::highlight_row(cx, &t!("audit.status"));
+    cx.simulate_keystrokes("right");
+    let entries = view.update(cx, |v, _| {
+        v.context_menu.open.as_ref().unwrap().labels_at(1)
+    });
+    assert_eq!(entries.len(), 8, "six statuses, a separator and clear");
+    assert_eq!(entries[0], label);
+    assert_eq!(entries[7], t!("audit.clear").as_ref());
+    assert_eq!(tag_names(cx), [label.clone()]);
+    super::popup_menus::highlight_row(cx, &label);
+    cx.simulate_keystrokes("enter");
+    let added = format!("{label} (2)");
+    wait_tags(cx, &path, &[&label, &added]);
+    right_click(&view, cx, Some(0));
+    super::popup_menus::highlight_row(cx, &t!("audit.status"));
+    cx.simulate_keystrokes("right");
+    super::popup_menus::highlight_row(cx, &t!("audit.clear"));
+    cx.simulate_keystrokes("enter");
+    wait_tags(cx, &path, &[&label]);
+    cx.simulate_keystrokes("ctrl-z");
+    wait_tags(cx, &path, &[&label, &added]);
+}

@@ -225,7 +225,7 @@ pub(crate) fn answer_taken_over(
     // was ended: Arke is the only one left to show its folder, however late.
     if request.explorer_kept.load(Ordering::SeqCst) {
         log::info!(
-            "takeover: File Explorer kept its window on {:?} (Arke answered too late), not \
+            "takeover: File Explorer kept its window on {:?} (the app answered too late), not \
              opening it here as well",
             request.target
         );

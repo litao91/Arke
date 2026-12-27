@@ -386,6 +386,16 @@ impl Workspace {
             return;
         };
         if pane_ix < tab.panes.len() {
+            // A history step or a request for an already open folder can land on a hidden slot.
+            if !tab.visible_slots().any(|p| p == pane_ix)
+                && let Some(grid) = &mut tab.pair.grid
+            {
+                grid.layout = if tab.panes.len() > 2 {
+                    crate::settings::PaneLayout::Grid
+                } else {
+                    crate::settings::PaneLayout::Columns
+                };
+            }
             tab.active_pane = pane_ix;
             self.active = tab_ix;
             self.focus_active(window, cx);
@@ -494,6 +504,7 @@ impl Workspace {
             active_pane: tab.active_pane.min(panes.len() - 1),
             pair: Pair {
                 ratio: tab.pair.ratio,
+                grid: tab.pair.grid,
                 synced: tab.pair.synced,
                 compare: None,
             },
@@ -669,7 +680,6 @@ impl Workspace {
         }
         let mut paths = closed.panes.iter().map(|pane| pane.path.clone());
         let first = paths.next()?;
-        let second = paths.next();
         let had_home = closed.panes.iter().any(|p| p.page == Some(NavPage::Home));
         let bin_side = closed
             .panes
@@ -687,12 +697,10 @@ impl Workspace {
             at = self.move_tab(at, closed.at, cx);
             self.active = at;
         }
-        if let Some(second) = second {
-            self.split_tab(at, second, window, cx);
-            if let Some(tab) = self.tabs.get_mut(at) {
-                tab.pair = closed.pair;
-            }
-        }
+        self.add_panes(at, paths, window, cx);
+        self.tabs[at].pair = closed.pair;
+        let grid = self.tabs[at].pair.grid;
+        self.tabs[at].restore_grid(grid, closed.active_pane);
         let id = self.tabs.get(at)?.id;
         // A page tab comes back as that page (#660), in its place.
         self.restore_panes(at, closed.panes, closed.page.is_some(), window, cx);
@@ -991,11 +999,11 @@ impl Workspace {
         let Some(tab) = self.tabs.get(tab_ix) else {
             return;
         };
-        if !tab.is_split() {
+        if tab.layout() == crate::settings::PaneLayout::Single {
             self.close_tab(tab_ix, window, cx);
             return;
         }
-        let side = tab.active_pane.min(1);
+        let side = tab.active_pane;
         self.close_pane(tab_ix, side, window, cx);
     }
 
@@ -1011,12 +1019,12 @@ impl Workspace {
         let Some(tab) = self.tabs.get(tab_ix).filter(|t| t.is_split()) else {
             return;
         };
-        let side = side.min(1);
+        let side = side.min(tab.panes.len() - 1);
         if let Some(kept) = KeptPane::of(tab.panes[side].view.read(cx)) {
             // Reopens next to the tab, on the side it was on.
             self.push_closed(ClosedTab {
                 panes: vec![kept],
-                at: tab_ix + side,
+                at: tab_ix + side.min(1),
                 active_pane: 0,
                 pair: Pair::default(),
                 pinned: false,
@@ -1029,11 +1037,30 @@ impl Workspace {
         }
         let tab = &mut self.tabs[tab_ix];
         // Dropping the pane stops its directory service, watchers and searches.
+        let layout = tab.layout();
         let closed = tab.panes.remove(side);
         tab.active_pane = 0;
         tab.merged = None;
-        if let Some(compare) = std::mem::take(&mut tab.pair).compare {
+        if let Some(compare) = tab.pair.compare.take() {
             compare.end(cx);
+        }
+        tab.pair.synced = false;
+        if tab.panes.len() == 1 {
+            tab.pair = Pair::default();
+        } else if let Some(grid) = &mut tab.pair.grid {
+            use crate::settings::PaneLayout;
+            // Closing a grid cell leaves the last row spanning the window. In a two-pane
+            // view the other visible pane stays, with any hidden slots still available.
+            grid.layout = match layout {
+                PaneLayout::Grid if tab.panes.len() == 3 => PaneLayout::Grid,
+                PaneLayout::Grid => PaneLayout::Columns,
+                _ => {
+                    if layout == PaneLayout::Rows && side == 0 {
+                        tab.panes.swap(0, 1);
+                    }
+                    PaneLayout::Single
+                }
+            };
         }
         drop(closed);
         self.active = tab_ix;

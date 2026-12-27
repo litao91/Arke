@@ -81,8 +81,13 @@ pub(crate) use navigation::{PlacesTarget, reload_places_of};
 mod op_view;
 pub(crate) mod ops;
 mod packed;
+mod pane_selection;
+pub(crate) use pane_selection::PaneCopy;
+mod pane_targets;
+pub(crate) use pane_targets::PaneTargets;
 mod paste_data;
 mod path_bar;
+pub(crate) use path_bar::elide_path;
 mod path_edit;
 pub(crate) mod photos;
 mod preview;
@@ -376,12 +381,14 @@ pub(crate) fn bind_keys(cx: &mut App) {
         // Without a split these keys fall through to other handlers.
         KeyBinding::new("alt-c", CopyToPeer, list),
         KeyBinding::new("alt-m", MoveToPeer, list),
-        // Only while Quick Look is open; otherwise they pass on.
+        // Zoom Quick Look while open, otherwise the current pane.
         KeyBinding::new("ctrl-=", LookZoomIn, list),
         KeyBinding::new("ctrl--", LookZoomOut, list),
         KeyBinding::new("ctrl-0", LookZoomReset, list),
-        // Explorer's Ctrl+numpad plus: the numpad key reports "+", and so does Ctrl+Shift+= (the
-        // shift is taken up by producing the character).
+        // The Windows platform distinguishes this key from Ctrl+Shift+=.
+        #[cfg(windows)]
+        KeyBinding::new("ctrl-numpadadd", FitColumns, list),
+        #[cfg(not(windows))]
         KeyBinding::new("ctrl-+", FitColumns, list),
         KeyBinding::new("ctrl-shift-enter", LookOpenWith, list),
         // Down in the filter box moves focus to the list.
@@ -408,29 +415,22 @@ pub(crate) fn bind_keys(cx: &mut App) {
     // small icons, Ctrl+Shift+5 list. The photo wall takes Ctrl+Shift+9, which Explorer leaves
     // free (its 7 and 8 are views Arke doesn't have, and a press there shouldn't land on the
     // wall).
-    // On Windows Shift+digit produces a symbol (Shift+2 = @). KeyBinding::new doesn't map that, so
-    // KeyBinding::load is needed to apply the platform keyboard mapping or the keys never match.
-    let platform_bindings: Vec<KeyBinding> = [
-        (
-            "ctrl-shift-6",
-            Box::new(ViewDetails) as Box<dyn gpui::Action>,
-        ),
-        ("ctrl-shift-1", Box::new(ViewIconsExtraLarge)),
-        ("ctrl-shift-2", Box::new(ViewIcons)),
-        ("ctrl-shift-3", Box::new(ViewIconsMedium)),
-        ("ctrl-shift-4", Box::new(ViewIconsSmall)),
-        ("ctrl-shift-5", Box::new(ViewList)),
-        ("ctrl-shift-9", Box::new(ViewPhotos)),
-    ]
-    .into_iter()
-    .filter_map(|(keys, action)| {
-        let context = gpui::KeyBindingContextPredicate::parse("Explorer")
-            .ok()
-            .map(std::rc::Rc::new);
-        KeyBinding::load(keys, action, context, false, None, cx).ok()
-    })
-    .collect();
-    cx.bind_keys(platform_bindings);
+    crate::commands::bind_mapped(
+        "Explorer",
+        [
+            (
+                "ctrl-shift-6",
+                Box::new(ViewDetails) as Box<dyn gpui::Action>,
+            ),
+            ("ctrl-shift-1", Box::new(ViewIconsExtraLarge)),
+            ("ctrl-shift-2", Box::new(ViewIcons)),
+            ("ctrl-shift-3", Box::new(ViewIconsMedium)),
+            ("ctrl-shift-4", Box::new(ViewIconsSmall)),
+            ("ctrl-shift-5", Box::new(ViewList)),
+            ("ctrl-shift-9", Box::new(ViewPhotos)),
+        ],
+        cx,
+    );
     scope::bind_keys(cx);
     ops::bind_keys(cx);
     confirm::bind_keys(cx);
@@ -821,6 +821,12 @@ pub(crate) enum ExplorerEvent {
     Activated,
     /// Dual pane: switch to the other side.
     FocusOtherPane,
+    /// A fresh Ctrl selection is shared by the visible panes until an ordinary selection.
+    PanePick {
+        control: bool,
+    },
+    /// Gather the participating panes only at the time a copy is requested.
+    PaneCopy(PaneCopy),
     /// Tab (`true`) or Shift+Tab was pressed where the pane has its own meaning for the key and
     /// has nothing to do with it: the window moves to the next or previous stop.
     StepStop(bool),
@@ -934,6 +940,11 @@ pub(crate) enum ExplorerEvent {
 )]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PaneInfo {
+    /// Stable slot in the 2 × 2 layout, including hidden slots.
+    pub(crate) slot: usize,
+    pub(crate) zoom: u16,
+    /// Show local navigation and drive shortcuts on this explorer.
+    pub(crate) drives: bool,
     /// Two panes are drawn, this one and another.
     pub(crate) split: bool,
     /// The window has two folders beside each other: [`Self::split`], or one waiting behind this
@@ -941,10 +952,14 @@ pub(crate) struct PaneInfo {
     pub(crate) beside: bool,
     /// This is the active side.
     pub(crate) active: bool,
-    /// Current folder of the other pane (copy/move destination).
-    pub(crate) peer: Option<PathBuf>,
+    /// Visible destination folders and this pane's place in the layout.
+    pub(crate) targets: PaneTargets,
+    /// Width used by a quick toolbar at the left or right of the pane area.
+    pub(crate) tools_width: Pixels,
     /// Share of the list area width.
     pub(crate) share: f32,
+    /// Height of this pane in a stacked or four-pane layout.
+    pub(crate) height: Option<Pixels>,
     /// Split tab: room at the tab's right end taken by the shared preview (both panes get it).
     pub(crate) reserve: Pixels,
     /// Split tab: this pane's box runs on under the shared preview (the rightmost pane).
@@ -965,11 +980,16 @@ pub(crate) struct PaneInfo {
 impl Default for PaneInfo {
     fn default() -> Self {
         Self {
+            slot: 0,
+            zoom: 100,
+            drives: false,
             split: false,
             beside: false,
             active: true,
-            peer: None,
+            targets: PaneTargets::default(),
+            tools_width: px(0.),
             share: 1.,
+            height: None,
             reserve: px(0.),
             trailing: false,
             preview_host: None,
@@ -1189,6 +1209,7 @@ pub(crate) struct Explorer {
     resort: Resort,
     hidden_count: usize,
     pub(crate) selection: Selection,
+    pane_pick: pane_selection::PanePick,
     /// Cursor index in the displayed list (cache of `selection.cursor()`).
     pub(crate) cursor: Option<usize>,
     /// Scroll to the cursor once it resolves (a folder opened with an item to select, an operation
@@ -1685,6 +1706,7 @@ impl Explorer {
             resort: Resort::default(),
             hidden_count: 0,
             selection: Selection::default(),
+            pane_pick: pane_selection::PanePick::default(),
             cursor: None,
             scroll_to_cursor: None,
             arrival_focus: None,

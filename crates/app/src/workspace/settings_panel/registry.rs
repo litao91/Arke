@@ -19,7 +19,7 @@ use rust_i18n::t;
 use super::rows::{self, group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general,
-    own_commands, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    own_commands, reset, search, search_page, shortcuts, sorting, startup, surfaces, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::{HomePart, NewTabAction, Settings, StartLocation};
@@ -575,6 +575,13 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["defaults", "factory"]),
     // Appearance.
     Row::new(
+        (P::Appearance, G::Colors, 5),
+        "color-preset",
+        "settings.color_preset",
+        surfaces::colors,
+    )
+    .words(&["colors", "presets", "palette"]),
+    Row::new(
         (P::Appearance, G::Colors, 10),
         "theme",
         "settings.theme",
@@ -628,6 +635,21 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .words(&["sidebar color"])
     .holds(plain!(tint, |s| Cow::Owned(appearance::tint_label(s.tint)))),
+    Row::new(
+        (P::Appearance, G::Colors, 55),
+        "surfaces",
+        "settings.surfaces",
+        surfaces::surfaces,
+    )
+    .words(&[
+        "corner",
+        "radius",
+        "window opacity",
+        "toolbar",
+        "transparency",
+        "border",
+    ])
+    .holds(plain!(surfaces, surfaces::summary)),
     Row::new(
         (P::Appearance, G::Colors, 60),
         "background",

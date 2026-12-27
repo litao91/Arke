@@ -20,7 +20,9 @@ use crate::explorer::ops::{
     CutFiles, DeleteFiles, DeletePermanently, NewFolder, PasteFiles, PasteShortcut, RenameFile,
 };
 use crate::explorer::preview::PreviewPane;
-use crate::explorer::{AppEvent, Explorer, ExplorerEvent, Refresh, ViewDetails, spawn_thread};
+use crate::explorer::{
+    AppEvent, Explorer, ExplorerEvent, PaneCopy, Refresh, ViewDetails, spawn_thread,
+};
 use crate::settings::SettingsStore;
 use crate::shell::{PIN_TO_START_VERB, SHARE_VERB, Shell, ShellError};
 
@@ -160,11 +162,27 @@ impl Explorer {
                     }
                 }
             }
-            C::ExtractToPeer => self.extract_to_peer(&targets, cx),
-            C::CompressToPeer => self.compress_to_peer(&targets, cx),
+            C::ExtractToPane(index) | C::CompressToPane(index) => {
+                if let Some(folder) = menu.panes.destination(index)
+                    && !arke_core::site::off_disk(folder)
+                {
+                    if matches!(command, C::ExtractToPane(_)) {
+                        self.extract_to_pane(&targets, folder, cx);
+                    } else {
+                        self.compress_into(&targets, folder.to_path_buf(), cx);
+                    }
+                }
+            }
             C::Cut => self.cut_files(&CutFiles, window, cx),
             // The files' menu copies files, whatever text the preview has selected.
-            C::Copy => self.put_on_clipboard(false, cx),
+            C::AuditStatus(status) => {
+                crate::tags::audit::apply(
+                    status,
+                    targets.into_iter().map(|(p, _)| p).collect(),
+                    cx,
+                );
+            }
+            C::Copy => self.copy_selection(PaneCopy::Files, cx),
             C::CopyText => {
                 self.preview.read(cx).copy_text();
             }
@@ -215,6 +233,11 @@ impl Explorer {
             C::FoldersOwnGroup => self.toggle_folders_own_group(cx),
             C::CollapseAllGroups => self.collapse_all_groups(cx),
             C::ExpandAllGroups => self.expand_all_groups(cx),
+            C::CopyPath
+                if self.in_pane_pick() && !targets.is_empty() && targets == self.menu_targets() =>
+            {
+                self.copy_selection(PaneCopy::Paths, cx);
+            }
             C::CopyPath => self.copy_paths(&targets, cx),
             C::CopyRelativePath => self.copy_relative_paths(&targets),
             C::CopyAddress => self.copy_address(&targets),
@@ -245,7 +268,17 @@ impl Explorer {
             C::OpenTerminal => self.open_terminal(&targets),
             C::Compress => self.start_compress(&targets, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
-            C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
+            C::CopyToPane(index) | C::MoveToPane(index) => {
+                if let Some(folder) = menu.panes.destination(index) {
+                    let moving = matches!(command, C::MoveToPane(_));
+                    if !moving && self.in_pane_pick() {
+                        self.copy_selection(PaneCopy::Into(folder.to_path_buf()), cx);
+                    } else {
+                        let sources = targets.into_iter().map(|(path, _)| path).collect();
+                        self.transfer_to_pane(sources, folder.to_path_buf(), moving, cx);
+                    }
+                }
+            }
             C::OpenInNewWindow => {
                 // Several folders: as many windows as "Open in new tab" opens tabs.
                 for (path, _) in targets
@@ -542,8 +575,7 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let targets = self.menu_targets();
-        self.copy_paths(&targets, cx);
+        self.copy_selection(PaneCopy::Paths, cx);
         cx.notify();
     }
 

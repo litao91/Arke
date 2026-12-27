@@ -839,10 +839,10 @@ fn opened_urls(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| crate::workspace::update_page::opened_urls_for_test(cx))
 }
 
-/// Settings › About › "Star Arke on GitHub" only opens the repository in the browser, once:
+/// Settings › About › the source link only opens the repository in the browser, once:
 /// nothing is written to the settings.
 #[gpui::test]
-fn the_about_star_button_only_opens_github(cx: &mut TestAppContext) {
+fn the_about_page_credits_the_original_source(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -854,7 +854,8 @@ fn the_about_star_button_only_opens_github(cx: &mut TestAppContext) {
     let before = settings(cx);
     assert_eq!(opened_urls(cx), Vec::<String>::new());
 
-    click(cx, "about-star");
+    assert!(cx.debug_bounds("about-star").is_none());
+    click(cx, "about-source");
     assert_eq!(opened_urls(cx), [crate::build_info::SOURCE_URL]);
     assert_eq!(settings(cx), before, "no setting changes");
 }
@@ -1236,16 +1237,17 @@ fn a_new_version_that_cant_start_is_rolled_back(cx: &mut TestAppContext) {
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
     let tmp_dir = tempfile::tempdir().unwrap();
     let dir = tmp_dir.path().to_path_buf();
-    let exe = dir.join("arke.exe");
+    let exe = dir.join(arke_core::product::EXE);
+    let previous = exe.with_added_extension("old");
     std::fs::write(&exe, b"not a program").unwrap();
-    std::fs::write(dir.join("arke.exe.old"), b"the version that runs").unwrap();
+    std::fs::write(&previous, b"the version that runs").unwrap();
     cx.update(|_, cx| crate::update::restart(&exe, cx));
     cx.run_until_parked();
     assert_eq!(std::fs::read(&exe).unwrap(), b"the version that runs");
-    assert!(!dir.join("arke.exe.old").exists());
+    assert!(!previous.exists());
     match cx.update(|_, cx| UpdateState::get(cx)) {
         UpdateState::Failed(message) => {
-            assert!(message.contains("arke.exe"), "{message}");
+            assert!(message.contains(arke_core::product::EXE), "{message}");
         }
         other => panic!("{other:?}"),
     }

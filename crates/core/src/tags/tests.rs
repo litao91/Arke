@@ -33,6 +33,7 @@ fn tag(id: u32, name: &str, color: TagColor) -> Tag {
         id: TagId(id),
         name: name.to_owned(),
         color,
+        audit: None,
     }
 }
 
@@ -397,4 +398,41 @@ fn what_is_kept_with_an_item() {
     let now = merged(&says, &marks, |name| name == "old");
     let names: Vec<_> = now.iter().map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["工作", "b", "theirs"]);
+}
+
+#[test]
+fn one_audit_status_per_file_preserves_personal_tags_and_undo() {
+    let personal = TagId(9);
+    let mut items = tagged(&[("a", &[WORK, personal]), ("b", &[LATER]), ("c", &[])]);
+    let paths = [p("a"), p("b"), p("c")];
+    let all = || paths.iter().map(PathBuf::as_path);
+    let statuses = [WORK, LATER];
+    let before = items.set_status(all(), &statuses, Some(LATER));
+    assert_eq!(before.len(), 2);
+    assert_eq!(items.of(&k("a")), [personal, LATER]);
+    assert_eq!(items.of(&k("c")), [LATER]);
+    assert!(items.set_status(all(), &statuses, Some(LATER)).is_empty());
+    let reset = items.set_status(all(), &statuses, None);
+    assert_eq!(reset.len(), 3);
+    assert_eq!(items.of(&k("a")), [personal]);
+    assert!(items.of(&k("b")).is_empty());
+    items.undo(&reset);
+    items.undo(&before);
+    assert_eq!(items.of(&k("a")), [WORK, personal]);
+    assert_eq!(items.of(&k("b")), [LATER]);
+    assert!(items.of(&k("c")).is_empty());
+}
+
+#[test]
+fn an_ordinary_tag_stays_ordinary_on_upgrading() {
+    let old = tag(1, "Final", TagColor::Green);
+    let text = serde_json::to_string(&old).unwrap();
+    assert!(!text.contains("audit"));
+    assert_eq!(serde_json::from_str::<Tag>(&text).unwrap(), old);
+    let status = Tag {
+        audit: Some(AuditStatus::Final),
+        ..old
+    };
+    let encoded = serde_json::to_string(&status).unwrap();
+    assert_eq!(serde_json::from_str::<Tag>(&encoded).unwrap(), status);
 }

@@ -832,6 +832,12 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   `PlatformWindow::text_is_alt_code`: whether Alt was the last key let go, with no key pressed
   since. The character that comes then is the one Alt and the number pad's keys make. Programs that
   send Alt+Left as the pad's 4 make one too, and Arke beeped at a name nobody typed (#2719).
+- `build.rs` compiles the Windows release shaders on cross-build hosts too. Set
+  `GPUI_FXC_PATH` to an fxc-compatible command on the host. The Windows SDK registry
+  lookup remains Windows-only. Both HLSL files are watched for changes.
+- `src/events.rs` `parse_normal_key` distinguishes Ctrl+numpad plus (fit columns)
+  from Ctrl+Shift+= (interface zoom), while keeping the characters typed on the
+  numeric keypad. Ctrl+Shift with either keypad sign also works for interface zoom.
 - Input method placement (`src/events.rs` `handle_ime_request`, `ime_caret_bounds`,
   `ime_caret_point`, `ime_physical_rect`, `client_rect_to_screen`, `ime_composition_form`,
   `ime_candidate_form`, `update_ime_position`, `update_ime_enabled`; `src/window.rs`

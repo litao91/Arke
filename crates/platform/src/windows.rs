@@ -34,6 +34,11 @@ pub mod hotkey;
 pub mod http;
 pub mod icons;
 pub(crate) mod inuse;
+
+/// Programs holding a file or folder open. Queries Restart Manager on a worker.
+pub fn programs_using(path: &std::path::Path) -> Vec<crate::types::Holder> {
+    inuse::holders(path)
+}
 pub mod jumplist;
 pub mod long_path;
 pub mod media_info;

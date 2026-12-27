@@ -922,6 +922,7 @@ impl Explorer {
     /// The tab came to the front or went behind another one. What changed meanwhile is looked for
     /// when it is back.
     pub(crate) fn set_tab_behind(&mut self, behind: bool, cx: &mut Context<Self>) {
+        self.pane_pick = super::pane_selection::PanePick::Idle;
         self.pc_query.tab_behind = behind;
         self.ask_again_if_due(cx);
     }

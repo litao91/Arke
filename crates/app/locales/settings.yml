@@ -5715,23 +5715,23 @@ settings.about_legal:
   sk: Slobodný softvér, ktorý môžete ďalej šíriť podľa licencie AGPL-3.0, bez záruky.
   cs: Svobodný software, který můžete dále šířit podle licence AGPL-3.0, bez záruky.
 settings.source_code:
-  en: "Source code"
-  zh-TW: "原始碼"
-  zh-CN: "源代码"
-  de: Quellcode
-  es: Código fuente
-  pt-BR: Código-fonte
-  ja: ソース コード
-  ru: "Исходный код"
-  fr: "Code source"
-  ko: "소스 코드"
-  th: "ซอร์สโค้ด"
-  vi: Mã nguồn
-  it: Codice sorgente
-  pl: Kod źródłowy
-  uk: Вихідний код
-  sk: Zdrojový kód
-  cs: Zdrojový kód
+  en: "Original project source code"
+  zh-TW: "原始專案的原始碼"
+  zh-CN: "原项目源代码"
+  de: "Quellcode des Originalprojekts"
+  es: "Código fuente del proyecto original"
+  pt-BR: "Código-fonte do projeto original"
+  ja: "元のプロジェクトのソースコード"
+  ru: "Исходный код оригинального проекта"
+  fr: "Code source du projet d’origine"
+  ko: "원본 프로젝트 소스 코드"
+  th: "ซอร์สโค้ดของโปรเจกต์ต้นฉบับ"
+  vi: "Mã nguồn của dự án gốc"
+  it: "Codice sorgente del progetto originale"
+  pl: "Kod źródłowy oryginalnego projektu"
+  uk: "Вихідний код оригінального проєкту"
+  sk: "Zdrojový kód pôvodného projektu"
+  cs: "Zdrojový kód původního projektu"
 settings.licenses:
   en: "Licenses"
   zh-TW: "授權"

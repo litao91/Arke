@@ -1,6 +1,13 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke 標誌"></p>
+<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Carol's Explorer"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Carol's Explorer</h1>
+
+以 Arke 為基礎修改，修改日期為 2026-12-27。
+
+Windows x64 · **`Carol's Explorer.exe`** · [TSQDir 3.0](docs/tsqdir.md) · [简体中文](docs/tsqdir.zh-CN.md) · [Build](docs/windows-single-binary.md) · [NOTICE](NOTICE) · [LICENSE](LICENSE)
+
+<details>
+<summary>原版 Arke 的說明與下載連結</summary>
 
 <p align="center"><b>永遠不卡的 Windows 檔案總管。</b><br>
 GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
@@ -268,3 +275,5 @@ Arke 是播客 [Windows Weekly 第 1013 集](https://twit.tv/shows/windows-weekl
 [NOTICE](NOTICE) 和 [TRADEMARK.md](TRADEMARK.md)。
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+
+</details>

@@ -354,18 +354,43 @@ pub(crate) fn zoom(view: ViewMode, size: IconSize, steps: i32, list: bool) -> Op
 }
 
 impl Explorer {
+    /// Ctrl+=, Ctrl+- and Ctrl+0 size just this slot, across folder changes.
+    pub(super) fn change_pane_zoom(&mut self, steps: Option<i32>, cx: &mut Context<Self>) {
+        let slot = self.pane.slot;
+        let zoom = steps.map_or(100, |n| {
+            (i32::from(self.pane.zoom) + 10 * n).clamp(70, 180) as u16
+        });
+        if zoom != self.pane.zoom {
+            self.pane.zoom = zoom;
+            crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                store.update(|s| s.quick_tools.zooms[slot] = zoom, cx);
+            });
+            cx.notify();
+        }
+    }
+
+    pub(super) fn file_scale(&self) -> f32 {
+        f32::from(self.pane.zoom) / 100.
+    }
+
+    pub(super) fn file_icon(&self) -> Pixels {
+        theme::icon() * self.file_scale()
+    }
+
     /// The grid's tile metrics at the current icon size. Compact density draws the rows of tiles
     /// closer together, like File Explorer's compact view (#438): the tile loses the room left
     /// under its two name lines (they still fit).
     pub(crate) fn tile(&self) -> theme::Tile {
-        let tile = self.icons.size.tile();
+        let mut tile = self.icons.size.tile();
         if self.display.density == crate::settings::Density::Compact {
-            theme::Tile {
-                h: tile.h - theme::s_4(),
-                ..tile
-            }
-        } else {
-            tile
+            tile.h -= theme::s_4();
+        }
+        let scale = self.file_scale();
+        theme::Tile {
+            w: tile.w * scale,
+            h: tile.h * scale,
+            image: tile.image * scale,
+            icon: tile.icon * scale,
         }
     }
 

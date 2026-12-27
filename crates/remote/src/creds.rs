@@ -3,8 +3,8 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Saved passwords: Windows Credential Manager, generic credential
-//! `Arke:<scheme>://<user>@<host>:<port>`, written only when the user ticks "Remember". Never in
-//! settings or any file of Arke's.
+//! `Carol's Explorer:<scheme>://<user>@<host>:<port>`, written only when the user ticks "Remember". Never in
+//! settings or any file of the application's.
 
 use arke_core::remote::RemoteUrl;
 #[cfg(windows)]
@@ -35,7 +35,7 @@ impl SecretStore for NoSecrets {
     fn forget(&self, _: &RemoteUrl) {}
 }
 
-/// Credential Manager target name: `Arke:<scheme>://<user>@<host>:<port>`, so a password is only
+/// Credential Manager target name: `Carol's Explorer:<scheme>://<user>@<host>:<port>`, so a password is only
 /// read back for the location it was saved for.
 pub fn target_name(url: &RemoteUrl) -> String {
     let host = if url.host.contains(':') {
@@ -88,10 +88,10 @@ pub fn owners_of_host_passwords(places: &[RemoteUrl]) -> Vec<&RemoteUrl> {
     owners
 }
 
-/// Prefix of every target name Arke writes (`Arke:...`).
-pub const TARGET_PREFIX: &str = "Arke:";
+/// A distinct namespace prevents this app from using or removing Arke's saved passwords.
+pub const TARGET_PREFIX: &str = "Carol's Explorer:";
 
-/// Whether a Credential Manager target name is one of Arke's (case as Windows compares them).
+/// Whether a Credential Manager target name is one of ours (case as Windows compares them).
 #[must_use]
 pub fn is_arke_target(name: &str) -> bool {
     name.get(..TARGET_PREFIX.len())
@@ -99,7 +99,7 @@ pub fn is_arke_target(name: &str) -> bool {
         && name.len() > TARGET_PREFIX.len()
 }
 
-/// Deletes every saved Arke password (uninstall). Returns how many were removed.
+/// Deletes this application's saved passwords on uninstall. Returns how many were removed.
 ///
 /// # Errors
 /// Listing the saved credentials failed (other than there being none).
@@ -326,7 +326,7 @@ mod tests {
     fn a_password_is_saved_for_its_location() {
         assert_eq!(
             target_name(&url("sftp://bob@NAS.local/home")),
-            "Arke:sftp://bob@nas.local:22"
+            "Carol's Explorer:sftp://bob@nas.local:22"
         );
         let names = [
             target_name(&url("sftp://bob@nas.local")),
@@ -342,7 +342,7 @@ mod tests {
         }
         assert_eq!(
             target_name(&url("sftp://bob@[::1]:2222")),
-            "Arke:sftp://bob@[::1]:2222"
+            "Carol's Explorer:sftp://bob@[::1]:2222"
         );
     }
 
@@ -362,7 +362,7 @@ mod tests {
             .into_iter()
             .map(target_name)
             .collect();
-        assert_eq!(owners, ["Arke:sftp://bob@solo.local:22"]);
+        assert_eq!(owners, ["Carol's Explorer:sftp://bob@solo.local:22"]);
     }
 
     #[cfg(windows)]
@@ -382,10 +382,11 @@ mod tests {
     }
 
     #[test]
-    fn only_arke_targets_are_forgotten() {
-        assert!(is_arke_target("Arke:nas.local"));
-        assert!(is_arke_target("arke:files.example.com"));
-        assert!(!is_arke_target("Arke:"));
+    fn only_this_apps_targets_are_forgotten() {
+        assert!(is_arke_target("Carol's Explorer:nas.local"));
+        assert!(is_arke_target("carol's explorer:files.example.com"));
+        assert!(!is_arke_target("Carol's Explorer:"));
+        assert!(!is_arke_target("Arke:nas.local"));
         assert!(!is_arke_target("Arkey:host"));
         assert!(!is_arke_target("git:https://github.com"));
         assert!(!is_arke_target("Ark"));

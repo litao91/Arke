@@ -752,7 +752,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.drawn().is_two() {
+        if self.drawn().is_split() {
             return None;
         }
         let page = self.home_here()?;
@@ -852,6 +852,7 @@ impl Workspace {
         let middle = Self::page_title_middle(
             t!("home.title").into_owned(),
             Icon::KfHome,
+            self.pane_switcher(cx),
             search.map(IntoElement::into_any_element),
             ["home-drag", "home-drag-end"],
             &cx.entity().downgrade(),

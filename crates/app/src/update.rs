@@ -1116,8 +1116,8 @@ impl PackageManager {
     /// Command that updates Arke through this package manager.
     pub(crate) const fn update_command(self) -> &'static str {
         match self {
-            Self::Scoop => "scoop update arke",
-            Self::Winget => "winget upgrade Koimsurai.Arke",
+            Self::Scoop => "scoop update carols-explorer",
+            Self::Winget => "winget upgrade CarolsExplorer.Desktop",
             Self::Apt => "sudo apt install --only-upgrade arke",
             Self::Dnf => "sudo dnf upgrade arke",
             Self::Zypper => "sudo zypper update arke",
@@ -1136,8 +1136,8 @@ impl PackageManager {
     )]
     pub(crate) const fn uninstall_command(self) -> &'static str {
         match self {
-            Self::Scoop => "scoop uninstall arke",
-            Self::Winget => "winget uninstall Koimsurai.Arke",
+            Self::Scoop => "scoop uninstall carols-explorer",
+            Self::Winget => "winget uninstall CarolsExplorer.Desktop",
             Self::Apt => "sudo apt remove arke",
             Self::Dnf => "sudo dnf remove arke",
             Self::Zypper => "sudo zypper remove arke",

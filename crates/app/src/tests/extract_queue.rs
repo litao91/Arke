@@ -168,8 +168,9 @@ fn archives_go_to_and_come_from_the_other_pane(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, dir.to_str().unwrap());
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(dir.to_str().unwrap()));
-    let extract = t!("menu.extract_to_other_pane").into_owned();
-    let compress = t!("menu.compress_to_other_pane").into_owned();
+    let dest = format!("{} · other", t!("pane.right"));
+    let extract = format!("{} · {dest}", t!("menu.extract_to_other_pane"));
+    let compress = format!("{} · {dest}", t!("menu.compress_to_other_pane"));
 
     menu_on(&view, cx, &["one.zip"]);
     let labels = menu_labels(&view, cx).expect("menu open");
@@ -183,7 +184,7 @@ fn archives_go_to_and_come_from_the_other_pane(cx: &mut TestAppContext) {
     menu_on(&left, cx, &["one.zip"]);
     let labels = menu_labels(&left, cx).expect("menu open");
     assert!(labels.contains(&extract), "{labels:?}");
-    run_command(&left, cx, MenuCommand::ExtractToPeer);
+    run_command(&left, cx, MenuCommand::ExtractToPane(None));
     wait_until(cx, &left, "extracted", |v| v.archives.jobs.is_empty());
     assert_eq!(
         std::fs::read_to_string(other.join("one").join("one.txt")).unwrap(),
@@ -195,7 +196,7 @@ fn archives_go_to_and_come_from_the_other_pane(cx: &mut TestAppContext) {
     let labels = menu_labels(&left, cx).expect("menu open");
     assert!(!labels.contains(&extract), "{labels:?}");
     assert!(labels.contains(&compress), "{labels:?}");
-    run_command(&left, cx, MenuCommand::CompressToPeer);
+    run_command(&left, cx, MenuCommand::CompressToPane(None));
     wait_until(cx, &left, "compressed", |v| v.archives.jobs.is_empty());
     assert!(other.join("a.zip").is_file());
     assert!(!dir.join("a.zip").exists());

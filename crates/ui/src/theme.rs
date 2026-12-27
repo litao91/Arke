@@ -193,7 +193,9 @@ pub const FW_STRONG: FontWeight = FontWeight::SEMIBOLD;
 static SCALE_PCT: AtomicU32 = AtomicU32::new(100);
 
 /// The interface scales Settings offers, in percent.
-pub const SCALES: [u32; 6] = [80, 90, 100, 110, 125, 150];
+pub const SCALES: [u32; 15] = [
+    80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150,
+];
 
 /// Sets the interface scale (percent). Returns whether it changed; every window repaints.
 pub fn set_scale(pct: u32) -> bool {
@@ -502,10 +504,80 @@ pub fn paper_gap() -> Pixels {
     by_room(2., 4., 8.)
 }
 
+/// Optional overrides for the window and file lists. Leaving a field unset keeps
+/// the material's own contrast and the spacing that fits the window.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SurfaceStyle {
+    /// Frame opacity in percent.
+    #[serde(rename = "window_opacity", skip_serializing_if = "Option::is_none")]
+    pub window: Option<u8>,
+    /// File-list opacity in percent.
+    #[serde(rename = "pane_opacity", skip_serializing_if = "Option::is_none")]
+    pub pane: Option<u8>,
+    /// Navigation and quick toolbar opacity in percent.
+    #[serde(rename = "toolbar_opacity", skip_serializing_if = "Option::is_none")]
+    pub toolbar: Option<u8>,
+    /// Strength of the active edge in percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edge: Option<u8>,
+    /// Radius of the paper corners at 100% interface scale, in pixels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<u8>,
+}
+
+impl SurfaceStyle {
+    const AUTO: Self = Self {
+        window: None,
+        pane: None,
+        toolbar: None,
+        edge: None,
+        radius: None,
+    };
+
+    /// Bounds shared by the controls and values loaded from disk.
+    pub fn bounded(self) -> Self {
+        Self {
+            window: self.window.map(|v| v.clamp(8, 95)),
+            pane: self.pane.map(|v| v.clamp(15, 98)),
+            toolbar: self.toolbar.map(|v| v.clamp(12, 98)),
+            edge: self.edge.map(|v| v.clamp(5, 100)),
+            radius: self.radius.map(|v| v.clamp(4, 24)),
+        }
+    }
+}
+
+static SURFACES: parking_lot::RwLock<SurfaceStyle> = parking_lot::RwLock::new(SurfaceStyle::AUTO);
+
+/// Apply a change across the window, including inactive panes.
+pub fn set_surface_style(style: SurfaceStyle) {
+    let style = style.bounded();
+    let mut active = SURFACES.write();
+    if *active != style {
+        *active = style;
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Optional fill behind quick tools and each pane's navigation row.
+pub fn toolbar_fill() -> Option<Rgba> {
+    let amount = SURFACES.read().toolbar?;
+    mica().then(|| alpha(frame_solid(), f32::from(amount) / 100.))
+}
+
+/// The outline on the active file list.
+pub fn active_pane_edge() -> Rgba {
+    let strength = SURFACES.read().edge;
+    strength.map_or_else(signal_line, |v| alpha(signal(), f32::from(v) / 100.))
+}
+
 /// The paper's corner radius. It shrinks with [`paper_gap`] so the paper's corner keeps close to
 /// the window's own (8 px) corner; a large radius in a thin gap looks loose.
 pub fn r_paper() -> Pixels {
-    by_room(6., 8., 12.)
+    SURFACES
+        .read()
+        .radius
+        .map_or_else(|| by_room(6., 8., 12.), |v| scaled_px(f32::from(v)))
 }
 
 // --- The file list's insets (#448) ---
@@ -1596,6 +1668,9 @@ pub fn frame() -> Rgba {
     if !mica() {
         return base;
     }
+    if let Some(percent) = SURFACES.read().window {
+        return alpha(base, f32::from(percent) / 100.);
+    }
     // Use a heavier layer when tinted, otherwise the material washes out the color.
     alpha(
         base,
@@ -1668,10 +1743,11 @@ pub fn paper() -> Rgba {
             MICA_PAPER_LIGHT
         })
     });
-    alpha(
-        base,
-        over_material(PAPER_OVER_MICA[usize::from(is_dark())], ACRYLIC_PAPER_COVER),
-    )
+    let opacity = SURFACES.read().pane.map_or_else(
+        || over_material(PAPER_OVER_MICA[usize::from(is_dark())], ACRYLIC_PAPER_COVER),
+        |pct| f32::from(pct) / 100.,
+    );
+    alpha(base, opacity)
 }
 
 /// Selected items in navigation-style lists (sidebar, recycle bin rows, settings pages): a

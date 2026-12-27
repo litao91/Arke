@@ -2344,16 +2344,20 @@ struct SheetRef {
     hidden: bool,
 }
 
-/// Reads a workbook's sheet names and the cells of visible sheet `index` (the first if out of
-/// range).
-#[expect(
-    clippy::too_many_lines,
-    reason = "One pass: sheet list, the sheet's cells, then only the styles and shared strings it uses"
-)]
-pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook, OfficeError> {
+/// All worksheet names in workbook order, including hidden sheets. For inventories this
+/// reads only the workbook metadata, never the cell, style or shared string parts.
+pub fn sheet_names(reader: impl Read + Seek) -> Result<Vec<String>, OfficeError> {
     let mut pkg = Package::open(reader)?;
     let main = pkg.main_part("xl/workbook.xml")?;
-    let part = pkg.read(&main, MAX_META)?.ok_or(OfficeError::Malformed)?;
+    let (sheets, _) = sheet_info(&mut pkg, &main)?;
+    Ok(sheets.into_iter().map(|s| s.name).collect())
+}
+
+fn sheet_info<R: Read + Seek>(
+    pkg: &mut Package<R>,
+    main: &str,
+) -> Result<(Vec<SheetRef>, bool), OfficeError> {
+    let part = pkg.read(main, MAX_META)?.ok_or(OfficeError::Malformed)?;
     let mut sheet_refs = Vec::new();
     let mut date1904 = false;
     let mut xml = Xml::new(&part);
@@ -2374,6 +2378,19 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
             _ => {}
         }
     }
+    Ok((sheet_refs, date1904))
+}
+
+/// Reads a workbook's sheet names and the cells of visible sheet `index` (the first if out of
+/// range).
+#[expect(
+    clippy::too_many_lines,
+    reason = "One pass: sheet list, the sheet's cells, then only the styles and shared strings it uses"
+)]
+pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook, OfficeError> {
+    let mut pkg = Package::open(reader)?;
+    let main = pkg.main_part("xl/workbook.xml")?;
+    let (mut sheet_refs, date1904) = sheet_info(&mut pkg, &main)?;
     if sheet_refs.iter().any(|s| !s.hidden) {
         sheet_refs.retain(|s| !s.hidden);
     }

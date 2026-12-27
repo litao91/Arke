@@ -81,6 +81,29 @@ impl Explorer {
         } else {
             self.render_pane_row(window, cx)
         };
+        let bar = if self.pane.drives && !marks::on() {
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .child(bar)
+                .child(self.shortcuts_and_filter(window, cx))
+                .into_any_element()
+        } else {
+            bar
+        };
+        let bar = if let Some(color) = theme::toolbar_fill() {
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .bg(color)
+                .rounded(theme::r_paper())
+                .child(bar)
+                .into_any_element()
+        } else {
+            bar
+        };
         // Where the pages put their search box (`top_bar.rs`), from the bar's own edge.
         let measured = self.measure_pane_bar(cx);
         let wrap = || div().relative().flex().flex_col().flex_none();
@@ -101,6 +124,212 @@ impl Explorer {
         } else {
             bar
         }
+    }
+
+    /// In a split with local navigation the folder and its query stay visible together.
+    pub(super) const fn pane_filter(&self) -> bool {
+        self.pane.drives && self.pane.split
+    }
+
+    fn shortcuts_and_filter(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let mut strip = div().flex().flex_none().min_w_0().items_center();
+        if !self.pane_filter() {
+            return strip
+                .child(self.drive_row(Pixels::ZERO, window, cx))
+                .into_any_element();
+        }
+        let state = self.search_box_state(window, cx);
+        let fraction = if self.search_held() || state == super::layout::SearchBox::Typing {
+            0.47
+        } else {
+            0.32
+        };
+        let width = (self.measured.paper_width * fraction)
+            .clamp(theme::scaled_px(132.), theme::scaled_px(330.));
+        self.sync_search_placeholder(width, window, cx);
+        let slot = self.pane.slot;
+        strip = strip.child(self.drive_row(width + theme::s_8(), window, cx));
+        strip
+            .child(
+                div()
+                    .debug_selector(move || format!("pane-filter-{slot}"))
+                    .flex_none()
+                    .pr(theme::s_8())
+                    .child(self.render_filter_box(state, width, false, window, cx)),
+            )
+            .into_any_element()
+    }
+
+    /// Use the same places and favorites as Home, including redirected folders. No drive
+    /// probing during layout or when the overflow menu opens.
+    pub(super) fn pane_places(&self, cx: &mut App) -> Vec<(String, std::path::PathBuf)> {
+        use crate::shell::PlaceKind;
+        let store = SettingsStore::global(cx);
+        let settings = &store.read(cx).settings;
+        let drives = self
+            .places
+            .iter()
+            .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
+            .map(|place| (place.path.clone(), true));
+        let favorites = settings
+            .home_favorites(&self.places)
+            .into_iter()
+            .map(|path| (path, false));
+        drives
+            .chain(favorites)
+            .filter(|(path, _)| !settings.hidden_places.contains(path))
+            .map(|(path, drive)| {
+                let label = if drive && path.as_os_str().as_encoded_bytes().get(1) == Some(&b':') {
+                    path.to_string_lossy().chars().take(2).collect()
+                } else {
+                    crate::place_names::shown_name(&self.display.place_names, &path)
+                        .or_else(|| {
+                            self.places
+                                .iter()
+                                .find(|p| p.path == path)
+                                .map(|p| p.label.clone())
+                        })
+                        .unwrap_or_else(|| crate::place_names::folder_name(&path))
+                };
+                (label, path)
+            })
+            .collect()
+    }
+
+    /// Navigation acts on this explorer, even when a different pane was active at mouse down.
+    fn with_drive_navigation(
+        &self,
+        row: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let (back, next, refresh) = self.nav_state();
+        row.child(ghost_button(
+            "drive-back",
+            Icon::ArrowLeft,
+            back,
+            t!("nav.back"),
+            cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.go_back(&GoBack, window, cx);
+            }),
+        ))
+        .child(ghost_button(
+            "drive-forward",
+            Icon::ArrowRight,
+            next,
+            t!("nav.forward"),
+            cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.go_forward(&GoForward, window, cx);
+            }),
+        ))
+        .child(ghost_button(
+            "drive-refresh",
+            Icon::Refresh,
+            refresh,
+            t!("cmd.refresh"),
+            cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.refresh(&Refresh, window, cx);
+            }),
+        ))
+    }
+
+    /// Only draw whole buttons. The last button opens every place, even at minimum pane width.
+    fn drive_row(&self, filter: Pixels, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        use crate::components::{Button, ButtonVariant};
+        use crate::workspace::TooltipBelowExt as _;
+
+        let gap = theme::s_4();
+        let padding = theme::s_8();
+        let more = theme::h_ctl();
+        let mut room =
+            self.measured.paper_width - super::layout::paper_margin() - filter - padding * 2. - gap;
+        let mut row = div()
+            .id("pane-drives")
+            .debug_selector(|| "pane-drives".into())
+            .h(more + gap)
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .px(padding)
+            .gap(gap)
+            .overflow_hidden();
+        let navigation = (more + gap) * 3.;
+        if !self.display.bar.nav_in_pane(false) && room >= navigation + more {
+            room -= navigation;
+            row = self.with_drive_navigation(row, cx);
+        }
+        let button_width = |label: &str| {
+            let text =
+                super::top_bar::text_width(label, theme::fs_12(), gpui::FontWeight::NORMAL, window);
+            (text.ceil() + padding * 2. + theme::scaled_px(2.)).min(theme::scaled_px(148.))
+        };
+        let percent = format!("{}%", self.pane.zoom);
+        let zoom = button_width(&percent);
+        if room >= zoom + gap + more {
+            room -= zoom + gap;
+            row = row.child(
+                Button::new("pane-zoom", percent)
+                    .variant(ButtonVariant::Soft)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        window.focus(&this.list_focus, cx);
+                        this.change_pane_zoom(None, cx);
+                    }))
+                    .into_div()
+                    .debug_selector(|| "pane-zoom".into())
+                    .w(zoom)
+                    .px(padding)
+                    .tooltip_below(crate::commands::with_key(
+                        t!("cmd.zoom_pane_reset").into_owned(),
+                        "zoom_pane_reset",
+                        cx,
+                    )),
+            );
+        }
+        let mut places = self.pane_places(cx).into_iter().enumerate().peekable();
+        while let Some((ix, (label, path))) = places.next() {
+            let width = button_width(&label);
+            let reserve = if places.peek().is_some() {
+                gap + more
+            } else {
+                Pixels::ZERO
+            };
+            if width + reserve > room {
+                let slot = self.pane.slot;
+                row = row.child(
+                    div()
+                        .debug_selector(move || format!("pane-places-{slot}"))
+                        .flex_none()
+                        .child(ghost_button(
+                            "pane-places",
+                            Icon::More,
+                            true,
+                            t!("a11y.roots"),
+                            cx.listener(Self::show_pane_places),
+                        )),
+                );
+                break;
+            }
+            room -= width + gap;
+            let tip = path.display().to_string();
+            let variant = if self.current_path() == Some(path.as_path()) {
+                ButtonVariant::Primary
+            } else {
+                ButtonVariant::Soft
+            };
+            row = row.child(
+                Button::new(("pane-place", ix), label)
+                    .variant(variant)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        window.focus(&this.list_focus, cx);
+                        this.navigate(path.clone(), arke_core::NavKind::New, cx);
+                    }))
+                    .into_div()
+                    .w(width)
+                    .px(padding)
+                    .tooltip_below(tip),
+            );
+        }
+        row.into_any_element()
     }
 
     /// The navigation group's buttons put at the start of the pane bar, before Up (#707), in

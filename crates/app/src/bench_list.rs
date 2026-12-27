@@ -46,7 +46,7 @@ pub(crate) fn run(folder: Option<&Path>, out: Option<&Path>) -> ExitCode {
     match measure(folder) {
         Ok(report) => {
             let text = format!(
-                "== arke bench list {}\n{}",
+                "== Carol's Explorer bench list {}\n{}",
                 crate::build_info::VERSION,
                 report.body()
             );

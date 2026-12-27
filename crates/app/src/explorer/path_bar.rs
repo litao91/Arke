@@ -120,6 +120,8 @@ enum Menu {
     Tail,
     /// The › before the first segment: Home, Documents, the drives and network shares (#354).
     Roots,
+    /// All the drives and favorites in the pane's shortcut row.
+    Shortcuts,
     /// The button at the bar's end: the locations visited or typed lately, newest first.
     Recent,
 }
@@ -168,7 +170,7 @@ fn columns(text: &str) -> usize {
 /// the first folder), "…" and the last folders that fit, so rows that start alike still tell their
 /// folders apart. The last folder is always there, cut in its own middle when it alone is too long.
 /// `None` when it fits as it is.
-fn elide_path(text: &str, max: usize) -> Option<String> {
+pub(crate) fn elide_path(text: &str, max: usize) -> Option<String> {
     if columns(text) <= max {
         return None;
     }
@@ -635,6 +637,39 @@ impl Explorer {
         self.open_path_popup(Some(items), current, Menu::Roots, at, keys, window, cx);
     }
 
+    pub(super) fn show_pane_places(
+        &mut self,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        let current = self.current_path().map(Path::to_path_buf);
+        if self.reopens_dismissed(Menu::Shortcuts, current.as_deref(), event) {
+            return;
+        }
+        let items = self
+            .pane_places(cx)
+            .into_iter()
+            .map(|(label, path)| PopupItem::location(label, path, &self.places))
+            .collect();
+        let at = event.position();
+        self.open_path_popup(
+            Some(items),
+            current,
+            Menu::Shortcuts,
+            at.x,
+            event.is_keyboard(),
+            window,
+            cx,
+        );
+        // This row sits below the breadcrumbs that normally anchor the folder menu.
+        if let Some(popup) = self.path_bar.popup.as_mut() {
+            popup.control.origin.y = at.y - theme::h_ctl() * 0.5;
+            popup.control.size.height = theme::h_ctl();
+        }
+    }
+
     fn root_items(&self, cx: &mut App) -> Vec<PopupItem> {
         use crate::shell::{KnownFolder, PlaceKind};
         let mut items = Vec::new();
@@ -1056,7 +1091,10 @@ impl Explorer {
         if let Some(place) = self.search_place() {
             return Some((t!("search.results_in", place = place).into_owned(), false));
         }
-        let filtered = self.pane.split && !self.pane.active && !self.query.trim().is_empty();
+        let filtered = self.pane.split
+            && !self.pane_filter()
+            && !self.pane.active
+            && !self.query.trim().is_empty();
         filtered.then(|| (self.query.clone(), true))
     }
 
@@ -1738,10 +1776,10 @@ impl Explorer {
                 .into_any_element(),
         };
         // The drives and the recent locations list wider names than a folder's.
-        let wide = matches!(popup.menu, Menu::Roots | Menu::Recent);
+        let wide = matches!(popup.menu, Menu::Roots | Menu::Recent | Menu::Shortcuts);
         let panel = menu_panel("path-popup")
             .aria_label(match popup.menu {
-                Menu::Roots => t!("a11y.roots"),
+                Menu::Roots | Menu::Shortcuts => t!("a11y.roots"),
                 Menu::Recent => t!("path.history"),
                 Menu::Levels | Menu::Tail => t!("a11y.subfolders"),
             })

@@ -170,7 +170,7 @@ mod lenient {
         )*};
     }
 
-    fields!(page, expanded, searches, scope, split);
+    fields!(page, expanded, searches, scope, split, grid);
 }
 
 /// 0.10 fails to parse a settings file whose `material` it doesn't know and then uses every
@@ -447,7 +447,101 @@ pub(crate) enum StartLocation {
     Folder,
 }
 
-/// A saved tab: the folder of each of its one or two panes.
+/// Docking edge for the optional quick tools next to the file lists.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum QuickDock {
+    #[default]
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// Until explicitly toggled, shortcuts accompany layouts chosen from the switcher. Leave
+/// the original single and two-pane workspaces as the user arranged them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct QuickTools {
+    pub(crate) dock: QuickDock,
+    /// Logical pixels on the left or right. Dragging out reveals the command names.
+    pub(crate) width: u16,
+    pub(crate) show: Option<bool>,
+    pub(crate) drives: Option<bool>,
+    /// File list size per physical slot, independent of the global interface scale.
+    pub(crate) zooms: [u16; 4],
+}
+
+impl Default for QuickTools {
+    fn default() -> Self {
+        Self {
+            dock: QuickDock::Left,
+            width: 46,
+            show: None,
+            drives: None,
+            zooms: [100; 4],
+        }
+    }
+}
+
+/// The layout switcher addresses stable slots in reading order, even while a slot is hidden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PaneLayout {
+    Single,
+    Columns,
+    Rows,
+    Grid,
+}
+
+impl PaneLayout {
+    /// Slots used by this layout. Stacking uses the left column of the grid.
+    pub(crate) const fn slots(self) -> &'static [usize] {
+        match self {
+            Self::Single => &[0],
+            Self::Columns => &[0, 1],
+            Self::Rows => &[0, 2],
+            Self::Grid => &[0, 1, 2, 3],
+        }
+    }
+
+    pub(crate) const fn columns(self) -> bool {
+        matches!(self, Self::Columns | Self::Grid)
+    }
+
+    pub(crate) const fn rows(self) -> bool {
+        matches!(self, Self::Rows | Self::Grid)
+    }
+}
+
+/// A tab managed by the layout switcher. Its other folders stay open when changing layouts.
+/// The column divider is the tab's existing `ratio`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PaneGrid {
+    pub(crate) layout: PaneLayout,
+    #[serde(default = "half")]
+    pub(crate) row_ratio: f32,
+}
+
+/// The layout to carry to a new window. Its folders still come from the user's startup
+/// preference or the location specifically requested by the caller.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum StartSplit {
+    /// The original split command also supports separate tab strips on top.
+    Dual,
+    Layout {
+        grid: PaneGrid,
+        ratio: f32,
+    },
+}
+
+impl StartSplit {
+    pub(crate) fn new(grid: Option<PaneGrid>, ratio: f32) -> Self {
+        grid.map_or(Self::Dual, |grid| Self::Layout { grid, ratio })
+    }
+}
+
+/// A saved tab, with a folder for each of its panes (including hidden slots).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SessionTab {
     pub(crate) panes: Vec<PathBuf>,
@@ -455,6 +549,13 @@ pub(crate) struct SessionTab {
     pub(crate) active_pane: usize,
     #[serde(default = "half")]
     pub(crate) ratio: f32,
+    /// Absent for a regular tab and for the original two-pane split.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::grid"
+    )]
+    pub(crate) grid: Option<PaneGrid>,
     /// Pinned tabs stay at the top of the list and are spared by "Close other tabs".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pinned: bool,
@@ -609,11 +710,14 @@ impl SessionTab {
 }
 
 impl Session {
-    /// Whether the window showed two folders beside each other: its two sides, or its tab in
-    /// front was split.
-    pub(crate) fn shows_two(&self) -> bool {
-        let front = self.tabs.get(self.active);
-        self.split.is_some() || front.is_some_and(|t| t.panes.len() > 1)
+    /// Reuse the last visible layout without reopening folders or hidden slots.
+    pub(crate) fn start_split(&self) -> Option<StartSplit> {
+        if self.split.is_some() {
+            return Some(StartSplit::Dual);
+        }
+        let tab = self.tabs.get(self.active)?;
+        (tab.panes.len() > 1 && tab.grid.is_none_or(|g| g.layout != PaneLayout::Single))
+            .then(|| StartSplit::new(tab.grid, tab.ratio))
     }
 }
 
@@ -1085,6 +1189,7 @@ pub(crate) struct Settings {
     pub(crate) quick_access_seen: Option<Vec<PathBuf>>,
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
+    pub(crate) quick_tools: QuickTools,
     pub(crate) tab_layout: TabLayout,
     /// Where the tab strip is drawn with the tabs on top (layout edit mode).
     pub(crate) tab_strip_place: TabStripPlace,
@@ -1222,6 +1327,8 @@ pub(crate) struct Settings {
     pub(crate) layout_tip_seen: bool,
     pub(crate) accent: Accent,
     pub(crate) tint: Tint,
+    /// Individual surface settings override the automatic defaults for a material.
+    pub(crate) surfaces: crate::theme::SurfaceStyle,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
     /// UI font name; empty means default.
@@ -1521,6 +1628,7 @@ impl Default for Settings {
             favorites: None,
             quick_access_seen: None,
             recycle_pinned: true,
+            quick_tools: QuickTools::default(),
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
@@ -1559,6 +1667,7 @@ impl Default for Settings {
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
+            surfaces: crate::theme::SurfaceStyle::default(),
             material: Material::default(),
             dark_shade: DarkShade::default(),
             file_icons: FileIcons::default(),
@@ -3322,8 +3431,15 @@ impl Settings {
         use arke_core::tags::{Tag, TagId, same_name};
         let mut tags = self.tags.clone();
         for new in imported {
+            // An audit status has one local identity even if the backup uses a different
+            // language, or the local tag has been renamed.
+            if new.audit.is_some() && tags.iter().any(|tag| tag.audit == new.audit) {
+                continue;
+            }
             if let Some(own) = tags.iter_mut().find(|own| same_name(&own.name, &new.name)) {
-                own.color = new.color;
+                if own.audit == new.audit {
+                    own.color = new.color;
+                }
                 continue;
             }
             let id = tags.iter().map(|tag| tag.id.0).max().map_or(1, |id| id + 1);
@@ -4086,6 +4202,18 @@ mod tests {
         let mine = Settings {
             density: Density::Compact,
             show_hidden: true,
+            quick_tools: QuickTools {
+                dock: QuickDock::Right,
+                width: 144,
+                zooms: [80, 100, 120, 140],
+                ..QuickTools::default()
+            },
+            surfaces: crate::theme::SurfaceStyle {
+                window: Some(58),
+                pane: Some(80),
+                toolbar: Some(64),
+                ..crate::theme::SurfaceStyle::default()
+            },
             taskbar_pins_id: Some("mine".into()),
             ..Settings::default()
         };
@@ -4099,6 +4227,8 @@ mod tests {
         let back = parse_export(&bytes).unwrap();
         assert_eq!(back.density, Density::Compact);
         assert!(back.show_hidden);
+        assert_eq!(back.quick_tools, mine.quick_tools);
+        assert_eq!(back.surfaces, mine.surfaces);
         assert_eq!(back.taskbar_pins_id, None, "per machine");
         // A backup an older version made has them: they are left out.
         let old = br#"{"tab_layout": "top", "density": "compact", "recent": ["C:\\work"],

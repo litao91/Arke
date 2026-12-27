@@ -83,6 +83,7 @@ impl Workspace {
     pub(super) fn page_title_middle(
         name: String,
         icon: Icon,
+        switcher: Option<AnyElement>,
         search: Option<AnyElement>,
         drag: [&'static str; 2],
         ws: &gpui::WeakEntity<Self>,
@@ -95,7 +96,8 @@ impl Workspace {
             theme::s_8() * 3. + theme::icon() + crate::explorer::title_name_width(&name, window);
         let label = div()
             .flex()
-            .flex_none()
+            .min_w_0()
+            .overflow_hidden()
             .items_center()
             .gap(theme::s_8())
             .px(theme::s_8())
@@ -105,21 +107,28 @@ impl Workspace {
                     .size(theme::icon())
                     .text_color(theme::text_muted()),
             )
-            .child(div().font_weight(theme::FW_STRONG).child(name))
+            .child(div().truncate().font_weight(theme::FW_STRONG).child(name))
             .into_any_element();
-        let lead = super::drag_area_of(drag[0], ws.clone()).h_full();
+        // The folder's measured inset already includes its layout buttons. Keep them
+        // inside the space before search on Home, even as the window changes width.
+        let lead = div()
+            .flex()
+            .h_full()
+            .items_center()
+            .gap(theme::s_2())
+            .children(switcher)
+            .child(label)
+            .child(super::drag_area_of(drag[0], ws.clone()).flex_1().h_full());
         let trail = super::drag_area_of(drag[1], ws.clone()).flex_1().h_full();
         let Some(search) = search else {
-            return vec![label, lead.flex_1().into_any_element()];
+            return vec![lead.flex_1().into_any_element()];
         };
-        let gaps = if theme::sidebar_gone() { 3. } else { 2. };
+        let gaps = if theme::sidebar_gone() { 2. } else { 1. };
         match place {
             Some((inset, width)) => vec![
-                label,
-                // Less the row's gaps before and after it, and after the mark and Settings
-                // ([`Self::page_lead`]), which a folder's title row has outside its own.
+                // The gap before the box and, without the sidebar, after the window mark.
                 lead.flex_none()
-                    .w((inset - name_w - theme::s_2() * gaps).max(theme::s_2()))
+                    .w((inset - theme::s_2() * gaps).max(name_w))
                     .into_any_element(),
                 div()
                     .flex_shrink(1.)
@@ -130,7 +139,6 @@ impl Workspace {
                 trail.into_any_element(),
             ],
             None => vec![
-                label,
                 lead.flex_1().into_any_element(),
                 crate::page_filter::title_slot(search),
                 trail.into_any_element(),
@@ -253,6 +261,7 @@ impl Workspace {
                     .h_full()
                     .child(tabstrip::measure_width(&cells.tail))
                     // Back to the sidebar, as at the end of the strip's own row.
+                    .children(self.pane_switcher(cx))
                     .child(super::sidebar::tab_layout_button(true))
                     .children(ops)
                     .child(crate::explorer::caption_buttons(window))

@@ -157,17 +157,14 @@ impl Workspace {
                 self.insert_tab(first.clone(), at, false, window, cx)
             };
             next = tab_ix + 1;
-            if let Some(second) = saved.panes.get(1) {
-                self.split_tab(tab_ix, second.clone(), window, cx);
-                if let Some(tab) = self.tabs.get_mut(tab_ix) {
-                    tab.active_pane = saved.active_pane.min(1);
-                    tab.pair.ratio = saved.ratio.clamp(0.2, 0.8);
-                }
-            }
+            self.add_panes(tab_ix, saved.panes.iter().skip(1).cloned(), window, cx);
             if let Some(tab) = self.tabs.get_mut(tab_ix) {
+                tab.restore_grid(saved.grid, saved.active_pane);
+                tab.pair.ratio = saved.ratio.clamp(0.15, 0.85);
                 tab.pinned = saved.pinned;
                 tab.name = saved.name.clone().filter(|_| saved.pinned);
-                tab.pair.synced = saved.synced && tab.is_split();
+                tab.pair.synced =
+                    saved.synced && tab.layout() != crate::settings::PaneLayout::Single;
                 tab.keep_searches(&saved.searches, cx);
                 // The folders that were expanded in each side's list open again once it is
                 // listed (#760); only a saved workspace has them.
@@ -249,13 +246,16 @@ impl Workspace {
         }
         // Opened before the settings were read, the last session tells now whether the window
         // used last had two sides (`open_explorer_window`).
-        let split = std::mem::take(&mut self.split_at_start)
-            || (self.opened_before_settings
-                && !other_explorer_windows(cx)
-                && store.read(cx).state.get().last_window_split());
+        let split = self.split_at_start.take().or_else(|| {
+            if self.opened_before_settings && !other_explorer_windows(cx) {
+                store.read(cx).state.get().last_window_split()
+            } else {
+                None
+            }
+        });
         let came_back = self.start_as_set(store, window, cx);
-        if split && !came_back {
-            self.start_split(window, cx);
+        if let Some(split) = split.filter(|_| !came_back) {
+            self.start_split(split, window, cx);
         }
     }
 

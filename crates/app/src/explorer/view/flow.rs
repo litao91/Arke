@@ -130,8 +130,9 @@ impl Explorer {
             let height = if laid.height > Pixels::ZERO {
                 laid.height - theme::s_8()
             } else {
-                window.viewport_size().height
-                    - theme::h_bar()
+                self.pane
+                    .height
+                    .unwrap_or_else(|| window.viewport_size().height - theme::h_bar())
                     - theme::h_ctx()
                     - theme::paper_gap()
                     - theme::s_8()
@@ -156,7 +157,7 @@ impl Explorer {
         let common = usize::from(in_cloud);
         let key = WidthKey {
             extensions: self.display.show_extensions,
-            text: theme::fs_14(),
+            text: theme::fs_14() * self.file_scale(),
             rows,
             chrome: snap(self.flow_name_chrome() + states_width(common)),
             cap: snap(flow::max_cell(view.width, margins.left, gap)),
@@ -206,7 +207,7 @@ impl Explorer {
     fn flow_name_width(&self, entry: &Entry, window: &Window) -> Pixels {
         let name = self.shown_name_of(entry);
         self.list_flow
-            .name_width(&name, || name_width(window, &name))
+            .name_width(&name, || name_width(window, &name, self.file_scale()))
     }
 
     /// Notes the size the area was drawn at. Laid out for another size (the first frame, the
@@ -240,6 +241,11 @@ impl Explorer {
 }
 
 /// `name` as wide as a row draws it.
-fn name_width(window: &Window, name: &str) -> Pixels {
-    super::super::details::text_width(window, name, theme::fs_14(), gpui::FontWeight::NORMAL)
+fn name_width(window: &Window, name: &str, scale: f32) -> Pixels {
+    super::super::details::text_width(
+        window,
+        name,
+        theme::fs_14() * scale,
+        gpui::FontWeight::NORMAL,
+    )
 }

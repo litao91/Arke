@@ -14,12 +14,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Arke contributors"
-      VALUE "FileDescription", "Arke"
+      VALUE "FileDescription", "@NAME@"
       VALUE "FileVersion", "@VERSION@"
-      VALUE "InternalName", "arke"
-      VALUE "OriginalFilename", "arke.exe"
-      VALUE "ProductName", "Arke"
+      VALUE "InternalName", "CarolsExplorer"
+      VALUE "OriginalFilename", "@EXE@"
+      VALUE "ProductName", "@NAME@"
+      VALUE "LegalCopyright", "Based on Arke. Copyright (C) 2026 Koimsurai"
       VALUE "ProductVersion", "@VERSION@"
     END
   END

@@ -620,10 +620,18 @@ fn moving_rows() -> [MenuEntry; 7] {
             C::MoveToNewFolder,
         ),
         MenuEntry::Separator,
-        item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer),
-        item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer),
-        item(t!("menu.extract_to_other_pane"), None, C::ExtractToPeer),
-        item(t!("menu.compress_to_other_pane"), None, C::CompressToPeer),
+        item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPane(None)),
+        item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPane(None)),
+        item(
+            t!("menu.extract_to_other_pane"),
+            None,
+            C::ExtractToPane(None),
+        ),
+        item(
+            t!("menu.compress_to_other_pane"),
+            None,
+            C::CompressToPane(None),
+        ),
     ]
 }
 
@@ -680,8 +688,8 @@ fn file(search: bool) -> Vec<MenuEntry> {
     ]);
     if search {
         rows.extend([
-            item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer),
-            item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer),
+            item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPane(None)),
+            item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPane(None)),
             MenuEntry::Separator,
             item(
                 lab("link", t!("menu.go_to_link_target")),

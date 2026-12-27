@@ -1,6 +1,13 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke 로고"></p>
+<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Carol's Explorer"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Carol's Explorer</h1>
+
+Arke 기반으로 2026년 12월 27일에 수정했습니다.
+
+Windows x64 · **`Carol's Explorer.exe`** · [TSQDir 3.0](docs/tsqdir.md) · [简体中文](docs/tsqdir.zh-CN.md) · [Build](docs/windows-single-binary.md) · [NOTICE](NOTICE) · [LICENSE](LICENSE)
+
+<details>
+<summary>원본 Arke 문서 및 링크</summary>
 
 <p align="center"><b>멈추지 않는 Windows용 파일 탐색기.</b><br>
 GPU 렌더링, Rust로 작성, 작은 exe 하나.</p>
@@ -311,3 +318,5 @@ Arke를 포크해서 수정할 수 있습니다. 수정한 버전을 공개할 �
 밝히고, 고유한 이름과 로고를 사용하세요. [NOTICE](NOTICE)와 [TRADEMARK.md](TRADEMARK.md)를 참고하세요.
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+
+</details>

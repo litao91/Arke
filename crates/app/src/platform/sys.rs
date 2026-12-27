@@ -148,7 +148,9 @@ pub(crate) use super::windows::process::owns_foreground;
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{label_app_window, take_taskbar_identity};
 #[cfg(windows)]
-pub(crate) use super::windows::{label_app_window, take_taskbar_identity};
+pub(crate) use super::windows::{label_app_window, set_topmost, take_taskbar_identity};
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::programs_using;
 // Whether Shift is held as Arke starts: Shift+click on its taskbar button starts another copy,
 // which is to open a new window, as File Explorer's does (#1833)
 #[cfg(not(windows))]

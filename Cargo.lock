@@ -402,6 +402,7 @@ dependencies = [
  "libc",
  "log",
  "lopdf",
+ "md5",
  "memchr",
  "memmap2",
  "notify",

@@ -12,6 +12,8 @@ pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
 pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
 /// Where Arke's source code is published (Settings › About › Source code).
 pub(crate) const SOURCE_URL: &str = "https://github.com/Koimsurai/Arke";
+/// Credit for the upstream project, also visible before opening the full notices.
+pub(crate) const ORIGIN: &str = "Based on Arke. Modified 2026-12-27.";
 /// Whose Arke is, in Settings › About; the same words in every language (NOTICE, section 7(b)).
 pub(crate) const COPYRIGHT: &str = "Copyright (C) 2026 Koimsurai";
 /// Arke's own notice and license, first in Settings › About › Licenses.
@@ -97,10 +99,12 @@ mod license_tests {
     }
 
     #[test]
-    fn arkes_own_notice_and_license_come_first() {
+    fn modification_and_upstream_notices_precede_the_licenses() {
         let text = super::licenses_text();
         let at = |what: &str| text.find(what).unwrap_or_else(|| panic!("no {what:?}"));
-        assert!(text.starts_with("Arke\n"));
+        assert_eq!(text.lines().next(), Some(arke_core::product::NAME));
+        assert!(at("Modified 2026-12-27. Based on Arke.") < at("\nArke\n"));
+        assert!(at("\nArke\n") < at(super::COPYRIGHT));
         assert!(at(super::COPYRIGHT) < at("GNU AFFERO GENERAL PUBLIC LICENSE"));
         assert!(at("Additional terms under section 7") < at("GNU AFFERO GENERAL PUBLIC LICENSE"));
         assert!(at("GNU AFFERO GENERAL PUBLIC LICENSE") < at("# Third-party notices"));

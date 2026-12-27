@@ -1,6 +1,13 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Logotipo do Arke"></p>
+<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Carol's Explorer"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Carol's Explorer</h1>
+
+Baseado no Arke. Modificado em 27 de dezembro de 2026.
+
+Windows x64 · **`Carol's Explorer.exe`** · [TSQDir 3.0](docs/tsqdir.md) · [简体中文](docs/tsqdir.zh-CN.md) · [Build](docs/windows-single-binary.md) · [NOTICE](NOTICE) · [LICENSE](LICENSE)
+
+<details>
+<summary>Documentação e links da versão original do Arke</summary>
 
 <p align="center"><b>Um explorador de arquivos para Windows que nunca trava.</b><br>
 Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
@@ -325,3 +332,5 @@ copyright, diga que ela foi modificada e dê a ela nome e logotipo próprios: ve
 [TRADEMARK.md](TRADEMARK.md).
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+
+</details>

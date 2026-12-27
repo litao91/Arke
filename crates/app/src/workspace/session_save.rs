@@ -107,6 +107,7 @@ impl Workspace {
                 searches: tab.searches(cx),
                 active_pane: tab.active_pane.min(panes.len() - 1),
                 ratio: tab.pair.ratio,
+                grid: tab.pair.grid,
                 pinned: tab.pinned,
                 name: tab.name.clone().filter(|_| tab.pinned),
                 synced: tab.pair.synced && panes.len() > 1,
@@ -168,6 +169,7 @@ impl Workspace {
             let want = (
                 tab.active_pane.min(panes - 1),
                 tab.pair.ratio,
+                tab.pair.grid,
                 tab.pinned,
                 tab.pair.synced && panes > 1,
                 self.tab_has_home(ix),
@@ -176,6 +178,7 @@ impl Workspace {
             let have = (
                 saved_tab.active_pane,
                 saved_tab.ratio,
+                saved_tab.grid,
                 saved_tab.pinned,
                 saved_tab.synced,
                 saved_tab.home,

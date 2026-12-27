@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Removing Arke from this PC: Settings > About > "Remove Arke from this PC", or
+//! Removing Carol's Explorer from this PC: Settings > About > "Remove Carol's Explorer from this PC", or
 //! `arke --uninstall [--keep-settings] [--quiet] [--dry-run]` for package managers and scripts.
 //!
 //! Steps, each reported; a failed step doesn't stop the rest:
 //! 1. Quit the resident process (it holds the log and index files open).
 //! 2. Remove the search service, if installed (administrator approval, `--indexd uninstall`).
 //! 3. Hand folders back to File Explorer (`platform/windows/folder_handler.rs`); a kept settings
-//!    file gets "Open folders in Arke" turned off.
+//!    file gets "Open folders in Carol's Explorer" turned off.
 //! 4. Delete the Start menu and "Start with Windows" shortcuts.
-//! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Arke:<host>`).
+//! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Carol's Explorer:<host>`).
 //! 6. Clear the taskbar jump list.
-//! 7. Delete `%LOCALAPPDATA%\Arke` (index, log, downloaded updates) and, unless settings are
-//!    kept, `%APPDATA%\Arke` (settings, workspaces, trusted host keys).
+//! 7. Delete `%LOCALAPPDATA%\Carol's Explorer` (index, log, downloaded updates) and, unless settings are
+//!    kept, `%APPDATA%\Carol's Explorer` (settings, workspaces, trusted host keys).
 //! 8. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
 //!    free), unless Scoop or winget installed it: then the package manager owns it. A copy the
 //!    installer put in place is left to its uninstaller, which runs this with `--quiet` first and
@@ -42,7 +42,7 @@ use rust_i18n::t;
 
 use crate::update::PackageManager;
 
-/// `arke.exe --uninstall ...`
+/// `Carol's Explorer.exe --uninstall ...`
 pub(crate) const ARG: &str = "--uninstall";
 const KEEP_SETTINGS: &str = "--keep-settings";
 const QUIET: &str = "--quiet";
@@ -154,7 +154,7 @@ impl Machine {
 }
 
 /// The installer's entry in Settings > Apps (`AppId` in `installer/arke.iss`).
-const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1";
+const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C9682BB-6FB1-4912-B5AA-46BB0BAD0260}_is1";
 
 /// Other copies of Arke this user has: installed by the installer (for this user or for all
 /// users), by winget or by Scoop, in the usual per-user folder, or running now in this session
@@ -168,20 +168,20 @@ pub(crate) fn other_copies(exe: &Path) -> Vec<PathBuf> {
         .filter_map(|root| {
             crate::platform::windows::read_reg_string(root, SETUP_UNINSTALL_KEY, "InstallLocation")
         })
-        .map(|dir| PathBuf::from(dir).join("arke.exe"))
+        .map(|dir| PathBuf::from(dir).join("Carol's Explorer.exe"))
         .collect();
     if let Some(local) = env("LOCALAPPDATA") {
-        candidates.push(local.join(r"Programs\Arke\arke.exe"));
-        // winget's portable install: Packages\Koimsurai.Arke_<source>\arke.exe
+        candidates.push(local.join(r"Programs\Carol's Explorer\Carol's Explorer.exe"));
+        // winget's portable install: Packages\CarolsExplorer.Desktop_<source>\Carol's Explorer.exe
         if let Ok(dirs) = std::fs::read_dir(local.join(r"Microsoft\WinGet\Packages")) {
             candidates.extend(
                 dirs.flatten()
                     .filter(|d| {
                         d.file_name()
                             .to_string_lossy()
-                            .starts_with("Koimsurai.Arke_")
+                            .starts_with("CarolsExplorer.Desktop_")
                     })
-                    .map(|d| d.path().join("arke.exe")),
+                    .map(|d| d.path().join("Carol's Explorer.exe")),
             );
         }
     }
@@ -195,7 +195,7 @@ pub(crate) fn other_copies(exe: &Path) -> Vec<PathBuf> {
         scoop_roots
             .into_iter()
             .flatten()
-            .map(|root| root.join(r"apps\arke\current\arke.exe")),
+            .map(|root| root.join(r"apps\carols-explorer\current\Carol's Explorer.exe")),
     );
     candidates.extend(running_copies());
     distinct_others(exe, candidates)
@@ -238,13 +238,8 @@ fn running_copies() -> Vec<PathBuf> {
         .filter(|&pid| pid != 0 && session(pid) == mine)
         .filter_map(crate::instance::process_exe)
         .filter(|path| {
-            let is_exe = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
-            let stem = path
-                .file_stem()
-                .map_or_default(|n| n.to_string_lossy().to_lowercase());
-            is_exe && stem.starts_with("arke") && stem != "arke-indexd"
+            path.file_name()
+                .is_some_and(|s| arke_core::folder_handler::is_arke_exe(&s.to_string_lossy()))
         })
         .collect()
 }
@@ -269,12 +264,12 @@ pub(crate) enum Step {
     DeleteShortcut(Shortcut, PathBuf),
     ForgetPasswords,
     ClearJumpList,
-    /// `%LOCALAPPDATA%\Arke`: rebuilt by Arke, nothing of the user's.
+    /// `%LOCALAPPDATA%\Carol's Explorer`: rebuilt by Arke, nothing of the user's.
     DeleteData(PathBuf),
-    /// `%APPDATA%\Arke`: settings, workspaces, trusted host keys.
+    /// `%APPDATA%\Carol's Explorer`: settings, workspaces, trusted host keys.
     DeleteSettings(PathBuf),
     KeepSettings(PathBuf),
-    /// `%APPDATA%\Arke` kept although it was to be deleted: handing folders back failed, and the
+    /// `%APPDATA%\Carol's Explorer` kept although it was to be deleted: handing folders back failed, and the
     /// backup of what to put back is in it. Running the removal again can then finish (#360).
     KeepForRetry(PathBuf),
     DeleteExe(PathBuf),
@@ -290,7 +285,7 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
     if let Some(other) = m.others.first() {
         return plan_with_other_copy(m, other);
     }
-    let arke = |base: &PathBuf| base.join("Arke");
+    let arke = |base: &PathBuf| base.join(arke_core::product::NAME);
     let mut steps = vec![Step::QuitArke];
     if m.service {
         steps.push(Step::RemoveService);
@@ -347,7 +342,7 @@ fn plan_with_other_copy(m: &Machine, other: &Path) -> Vec<Step> {
             settings: m
                 .appdata
                 .as_ref()
-                .map(|a| a.join("Arke").join("settings.json")),
+                .map(|a| a.join(arke_core::product::NAME).join("settings.json")),
         });
     }
     if let Some(appdata) = &m.appdata {
@@ -381,14 +376,14 @@ pub(crate) enum Refused {
     NotArke(PathBuf),
 }
 
-/// Checks that `folder` is Arke's own: `<base>\Arke`, where `base` is an absolute folder below a
+/// Checks that `folder` belongs to this app: `<base>\Carol's Explorer`, where `base` is an absolute folder below a
 /// drive root and not the folder holding user profiles (`C:\Users`).
 pub(crate) fn check_folder(folder: &Path) -> Result<(), Refused> {
     let refuse = || Refused::NotArke(folder.to_path_buf());
-    let named_arke = folder
+    let own_folder = folder
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("Arke"));
+        .is_some_and(|n| n.eq_ignore_ascii_case(arke_core::product::NAME));
     let base = folder.parent().ok_or_else(refuse)?;
     let base_is_root = base.parent().is_none();
     let base_holds_profiles = base
@@ -397,7 +392,7 @@ pub(crate) fn check_folder(folder: &Path) -> Result<(), Refused> {
         .is_some_and(|n| n.eq_ignore_ascii_case("Users"));
     let is_profile = std::env::var_os("USERPROFILE")
         .is_some_and(|p| arke_core::path::same(Path::new(&p), folder));
-    if !folder.is_absolute() || !named_arke || base_is_root || base_holds_profiles || is_profile {
+    if !folder.is_absolute() || !own_folder || base_is_root || base_holds_profiles || is_profile {
         return Err(refuse());
     }
     Ok(())
@@ -565,7 +560,7 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
             // (`shell_host.rs`) and keeps the exe busy; Arke is going, so it goes too.
             let stopped = stop_other_copies(exe);
             if stopped > 0 {
-                log::info!("uninstall: stopped {stopped} leftover Arke processes");
+                log::info!("uninstall: stopped {stopped} remaining processes for this copy");
             }
             match quit {
                 Quit::Gone => Outcome::Done(None),
@@ -699,7 +694,7 @@ pub(crate) fn message_box(text: &str, ask: bool, warning: bool) -> bool {
     };
     use windows::core::PCWSTR;
     let text = arke_core::wide(text);
-    let title = arke_core::wide("Arke");
+    let title = arke_core::wide("Carol's Explorer");
     let mut style = MB_SETFOREGROUND;
     style |= if ask { MB_YESNO | MB_DEFBUTTON2 } else { MB_OK };
     style |= if ask || warning {
@@ -723,7 +718,7 @@ pub(crate) fn run_cli(args: &[String]) -> std::process::ExitCode {
     }
     // Asks the service manager only; nothing is changed.
     let Some(machine) = Machine::detect(arke_indexd::client::installed()) else {
-        console::stderr("arke: cannot find its own exe\n");
+        console::stderr("Carol's Explorer: cannot find its own exe\n");
         return std::process::ExitCode::FAILURE;
     };
     let steps = plan(&machine, options.keep_settings);
@@ -785,7 +780,7 @@ pub(crate) fn start_from_app(keep_settings: bool) -> std::io::Result<()> {
     // the test binary as the uninstaller and quit the app under the test: it gets the error
     // instead, which the dialog shows.
     if cfg!(test) {
-        return Err(std::io::Error::other("tests never remove Arke"));
+        return Err(std::io::Error::other("tests never uninstall the app"));
     }
     let exe = crate::paths::own_exe()?;
     if crate::update::installed_by_setup()
@@ -825,7 +820,7 @@ mod tests {
 
     fn machine(root: &Path) -> Machine {
         Machine {
-            exe: root.join("Tools").join("arke.exe"),
+            exe: root.join("Tools").join("Carol's Explorer.exe"),
             appdata: Some(root.join("Roaming")),
             local_appdata: Some(root.join("Local")),
             manager: None,
@@ -872,20 +867,24 @@ mod tests {
                 Step::DeleteShortcut(
                     Shortcut::StartMenu,
                     PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Arke.lnk"
+                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Carol's Explorer.lnk"
                     )
                 ),
                 Step::DeleteShortcut(
                     Shortcut::Startup,
                     PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Carol's Explorer.lnk"
                     )
                 ),
                 Step::ForgetPasswords,
                 Step::ClearJumpList,
-                Step::DeleteData(PathBuf::from(r"C:\Users\me\AppData\Local\Arke")),
-                Step::DeleteSettings(PathBuf::from(r"C:\Users\me\AppData\Roaming\Arke")),
-                Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\arke.exe")),
+                Step::DeleteData(PathBuf::from(r"C:\Users\me\AppData\Local\Carol's Explorer")),
+                Step::DeleteSettings(PathBuf::from(
+                    r"C:\Users\me\AppData\Roaming\Carol's Explorer"
+                )),
+                Step::DeleteExe(PathBuf::from(
+                    r"C:\Users\me\AppData\Tools\Carol's Explorer.exe"
+                )),
             ]
         );
     }
@@ -895,7 +894,9 @@ mod tests {
     #[test]
     fn another_copy_keeps_what_is_shared() {
         let root = Path::new(r"C:\Users\me\AppData");
-        let other = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe");
+        let other = PathBuf::from(
+            r"C:\Users\me\AppData\Local\Programs\Carol's Explorer\Carol's Explorer.exe",
+        );
         let mut m = machine(root);
         m.service = true;
         m.others = vec![other.clone()];
@@ -908,22 +909,24 @@ mod tests {
                     Step::KeepShared(other.clone()),
                     Step::RestoreFolderHandler {
                         settings: Some(PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Arke\settings.json"
+                            r"C:\Users\me\AppData\Roaming\Carol's Explorer\settings.json"
                         )),
                     },
                     Step::DeleteShortcut(
                         Shortcut::StartMenu,
                         PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Arke.lnk"
+                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Carol's Explorer.lnk"
                         )
                     ),
                     Step::DeleteShortcut(
                         Shortcut::Startup,
                         PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Carol's Explorer.lnk"
                         )
                     ),
-                    Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\arke.exe")),
+                    Step::DeleteExe(PathBuf::from(
+                        r"C:\Users\me\AppData\Tools\Carol's Explorer.exe"
+                    )),
                 ]
             );
         }
@@ -946,9 +949,9 @@ mod tests {
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();
         let (me, other, missing) = (
-            dir.join("a").join("arke.exe"),
-            dir.join("b").join("arke.exe"),
-            dir.join("c").join("arke.exe"),
+            dir.join("a").join("Carol's Explorer.exe"),
+            dir.join("b").join("Carol's Explorer.exe"),
+            dir.join("c").join("Carol's Explorer.exe"),
         );
         for exe in [&me, &other] {
             std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
@@ -961,17 +964,20 @@ mod tests {
 
     #[test]
     fn matches_its_own_exe_only() {
-        let exe = Path::new(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe");
+        let exe =
+            Path::new(r"C:\Users\me\AppData\Local\Programs\Carol's Explorer\Carol's Explorer.exe");
         assert!(crate::instance::same_file(
-            Path::new(r"c:\users\ME\appdata\local\programs\arke\ARKE.EXE"),
+            Path::new(r"c:\users\ME\appdata\local\programs\carol's explorer\CAROL'S EXPLORER.EXE"),
             exe
         ));
         assert!(!crate::instance::same_file(
-            Path::new(r"D:\Arke\arke.exe"),
+            Path::new(r"D:\Carol's Explorer\Carol's Explorer.exe"),
             exe
         ));
         assert!(!crate::instance::same_file(
-            Path::new(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe.old"),
+            Path::new(
+                r"C:\Users\me\AppData\Local\Programs\Carol's Explorer\Carol's Explorer.exe.old"
+            ),
             exe
         ));
     }
@@ -980,7 +986,9 @@ mod tests {
     fn leaves_an_installed_copy_to_its_uninstaller() {
         let root = Path::new(r"C:\Users\me\AppData");
         let mut m = machine(root);
-        m.exe = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe");
+        m.exe = PathBuf::from(
+            r"C:\Users\me\AppData\Local\Programs\Carol's Explorer\Carol's Explorer.exe",
+        );
         m.setup = true;
         let steps = plan(&m, false);
         assert_eq!(steps.last(), Some(&Step::LeaveToSetup));
@@ -990,7 +998,9 @@ mod tests {
                 .any(|s| matches!(s, Step::DeleteShortcut(Shortcut::StartMenu, _))),
             "the installer's shortcut goes with its uninstaller"
         );
-        assert!(steps.contains(&Step::DeleteSettings(root.join("Roaming").join("Arke"))));
+        assert!(steps.contains(&Step::DeleteSettings(
+            root.join("Roaming").join("Carol's Explorer")
+        )));
         assert!(
             steps
                 .iter()
@@ -1002,7 +1012,8 @@ mod tests {
     fn keeps_settings_and_package_managed_exes() {
         let root = Path::new(r"C:\Users\me\AppData");
         let mut m = machine(root);
-        m.exe = PathBuf::from(r"C:\Users\me\scoop\apps\arke\current\arke.exe");
+        m.exe =
+            PathBuf::from(r"C:\Users\me\scoop\apps\carols-explorer\current\Carol's Explorer.exe");
         m.manager = crate::update::package_manager_for(&m.exe, &[]);
         let steps = plan(&m, true);
         assert!(
@@ -1011,11 +1022,11 @@ mod tests {
         );
         assert!(steps.contains(&Step::RestoreFolderHandler {
             settings: Some(PathBuf::from(
-                r"C:\Users\me\AppData\Roaming\Arke\settings.json"
+                r"C:\Users\me\AppData\Roaming\Carol's Explorer\settings.json"
             ))
         }));
         assert!(steps.contains(&Step::KeepSettings(PathBuf::from(
-            r"C:\Users\me\AppData\Roaming\Arke"
+            r"C:\Users\me\AppData\Roaming\Carol's Explorer"
         ))));
         assert!(
             !steps.iter().any(|s| matches!(s, Step::DeleteSettings(_))),
@@ -1026,14 +1037,14 @@ mod tests {
         assert_eq!(steps.last(), Some(&Step::KeepExe(PackageManager::Scoop)));
         // winget's portable folder too; a plain folder is Arke's to delete.
         let winget = PathBuf::from(
-            r"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\Koimsurai.Arke_x\arke.exe",
+            r"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\CarolsExplorer.Desktop_x\Carol's Explorer.exe",
         );
         m.manager = crate::update::package_manager_for(&winget, &[]);
         assert_eq!(
             plan(&m, false).last(),
             Some(&Step::KeepExe(PackageManager::Winget))
         );
-        m.exe = PathBuf::from(r"D:\Apps\Arke\arke.exe");
+        m.exe = PathBuf::from(r"D:\Apps\Carol's Explorer\Carol's Explorer.exe");
         m.manager = crate::update::package_manager_for(&m.exe, &[]);
         assert_eq!(
             plan(&m, false).last(),
@@ -1055,23 +1066,25 @@ mod tests {
                 .any(|s| matches!(s, Step::DeleteShortcut(..) | Step::DeleteSettings(_)))
         );
         assert!(steps.contains(&Step::DeleteData(PathBuf::from(
-            r"C:\Temp\arke-test\Local\Arke"
+            r"C:\Temp\arke-test\Local\Carol's Explorer"
         ))));
     }
 
     #[test]
-    fn refuses_folders_that_are_not_arkes_own() {
-        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Arke")).is_ok());
-        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Local\arke")).is_ok());
+    fn refuses_other_apps_and_unsafe_profile_folders() {
+        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Carol's Explorer")).is_ok());
+        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Local\carol's explorer")).is_ok());
         for bad in [
-            r"C:\Arke",
+            r"C:\Users\me\AppData\Roaming\Arke",
+            r"C:\Users\me\AppData\Local\arke",
+            r"C:\Carol's Explorer",
             r"C:\",
             r"C:\Users\me\AppData\Roaming",
-            r"C:\Users\Arke",
-            r"Arke",
-            r"AppData\Arke",
-            r"C:\Users\me\AppData\Roaming\Arke\..",
-            r"C:\Users\me\AppData\Roaming\Arkey",
+            r"C:\Users\Carol's Explorer",
+            r"Carol's Explorer",
+            r"AppData\Carol's Explorer",
+            r"C:\Users\me\AppData\Roaming\Carol's Explorer\..",
+            r"C:\Users\me\AppData\Roaming\Carol's Explorer backup",
         ] {
             assert!(check_folder(Path::new(bad)).is_err(), "{bad}");
         }
@@ -1082,7 +1095,7 @@ mod tests {
         let tmp_dir = tempfile::tempdir().unwrap();
         let root = tmp_dir.path().to_path_buf();
         let roaming = root.join("Roaming");
-        let arke = roaming.join("Arke");
+        let arke = roaming.join("Carol's Explorer");
         std::fs::create_dir_all(arke.join("sub")).unwrap();
         std::fs::write(arke.join("settings.json"), b"{}").unwrap();
         std::fs::write(arke.join("sub").join("x.json"), b"{}").unwrap();
@@ -1101,15 +1114,21 @@ mod tests {
 
     #[test]
     fn exe_deletion_quotes_the_path_and_retries() {
-        let exe = Path::new(r"C:\Program Files (x86)\My Tools & Co\arke.exe");
+        let exe = Path::new(r"C:\Program Files (x86)\My Tools & Co\Carol's Explorer.exe");
         assert!(check_exe(exe).is_ok());
         let command = delete_exe_command(exe);
-        assert!(command.contains(r#"del /f /q "C:\Program Files (x86)\My Tools & Co\arke.exe""#));
-        assert!(command.contains(r#""C:\Program Files (x86)\My Tools & Co\arke.exe.old""#));
+        assert!(
+            command.contains(
+                r#"del /f /q "C:\Program Files (x86)\My Tools & Co\Carol's Explorer.exe""#
+            )
+        );
+        assert!(
+            command.contains(r#""C:\Program Files (x86)\My Tools & Co\Carol's Explorer.exe.old""#)
+        );
         assert!(command.contains("for /l %i in (1,1,60)"));
-        assert!(check_exe(Path::new(r"C:\x\100%\arke.exe")).is_err());
+        assert!(check_exe(Path::new(r"C:\x\100%\Carol's Explorer.exe")).is_err());
         assert!(check_exe(Path::new(r"C:\x\arke.dll")).is_err());
-        assert!(check_exe(Path::new(r"arke.exe")).is_err());
+        assert!(check_exe(Path::new(r"Carol's Explorer.exe")).is_err());
     }
 
     #[test]
@@ -1138,7 +1157,7 @@ mod tests {
     /// as planned, and nothing else changes.
     #[test]
     fn the_settings_stay_when_folders_were_not_handed_back() {
-        let settings = PathBuf::from(r"C:\Users\me\AppData\Roaming\Arke");
+        let settings = PathBuf::from(r"C:\Users\me\AppData\Roaming\Carol's Explorer");
         assert_eq!(
             after_restore(Step::DeleteSettings(settings.clone()), true),
             Step::KeepForRetry(settings.clone())
@@ -1147,14 +1166,17 @@ mod tests {
             after_restore(Step::DeleteSettings(settings.clone()), false),
             Step::DeleteSettings(settings.clone())
         );
-        let data = PathBuf::from(r"C:\Users\me\AppData\Local\Arke");
+        let data = PathBuf::from(r"C:\Users\me\AppData\Local\Carol's Explorer");
         assert_eq!(
             after_restore(Step::DeleteData(data.clone()), true),
             Step::DeleteData(data)
         );
-        assert!(label(&Step::KeepForRetry(settings.clone())).contains(r"Roaming\Arke"));
+        assert!(label(&Step::KeepForRetry(settings.clone())).contains(r"Roaming\Carol's Explorer"));
         assert!(matches!(
-            run_step(&Step::KeepForRetry(settings), Path::new(r"C:\x\arke.exe")),
+            run_step(
+                &Step::KeepForRetry(settings),
+                Path::new(r"C:\x\Carol's Explorer.exe")
+            ),
             Outcome::Skipped(_)
         ));
     }

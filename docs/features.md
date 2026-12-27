@@ -82,7 +82,12 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   Ctrl+Shift+T reopens a closed tab with its Back and Forward history, each side of a split tab
   with its own, and a tab moved to another window keeps its history too. Both keep what the tab was
   searched for as well.
-- Two folders side by side, with one shared preview, synchronized browsing and folder compare. Each
+- The title bar's [pane layouts](tsqdir.md#split-a-window) show one folder, two side by side,
+  two stacked or four in a grid. Drag the dividers or double-click to center them. Switching
+  layouts keeps hidden folders and their history in the same tab. Alt+1 through Alt+4 focus
+  the visible slots. Ctrl+Shift+R refreshes them together.
+- The original Split command shows two folders side by side, with one shared preview,
+  synchronized browsing and folder compare. Each
   pane has its own row with Up, its path and its view buttons, so each side keeps its own filter.
   Home opened in one side takes only that side.
   - With the tabs on top or in the title bar, each side has its own row of tabs. New tabs, Ctrl+Tab,
@@ -168,6 +173,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 ## Arrange the window
 
+- Dock quick tools at any edge and drag the side toolbar wider to show command names.
+  Each pane can show shortcuts to drives and favorites. Ctrl+= and Ctrl+- adjust the
+  focused file list. Ctrl+Shift+wheel changes the size of the whole interface.
+- Choose a color preset and adjust the pane borders, corners and opacity under Appearance.
+  On Windows, the pin in the title bar keeps this window above other windows.
 - The layout editor, the pen beside Refresh: drag the pane bar's buttons and the sidebar's sections
   where you want them and hide what you don't use, Back, Forward and the sidebar's button too (with
   all of them gone, the sidebar's top row goes). It works from the keyboard too, and Reset all puts
@@ -284,6 +294,13 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 ## Files
 
+- Open [File tools](tsqdir.md#file-and-audit-tools-added-in-this-port) from the lightning
+  bolt or Ctrl+Shift+P. Preview folder differences before copying in either direction,
+  find duplicates by content, rename with rules, collect files from subfolders, organize
+  by type, export a CSV, create blank Word and Excel files or check which programs are
+  using a file on Windows.
+- The audit tools create project folders, export a PBC inventory, number working papers,
+  verify file checksums and summarize tags.
 - Copy and move through the Windows shell engine with progress, undo and redo. Large copies on the
   same drive queue up, while deletes and small copies go straight ahead; the queue can be paused,
   and so can each running job and resumed where it stopped, with optional verify after copy or

@@ -123,6 +123,7 @@ impl Explorer {
             return;
         }
         let additive = event.modifiers.control;
+        self.begin_pane_pick(additive, cx);
         // Click on empty space clears the selection, like Explorer.
         let base = if self.search.mode {
             self.search_marquee_base(additive)

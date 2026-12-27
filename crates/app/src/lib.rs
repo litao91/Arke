@@ -102,6 +102,7 @@ mod droppable;
 mod explorer;
 mod external;
 mod file_icons;
+mod file_tools;
 mod finish_first;
 mod folder_icon;
 mod folder_views;
@@ -369,7 +370,7 @@ fn hand_to_explorer(target: &str) {
     }
 }
 
-/// Once the resident Arke has `path` to show: a print server goes to File Explorer too (#2142),
+/// Once the resident copy of Carol's Explorer has `path` to show: a print server goes to File Explorer too (#2142),
 /// as from Arke's COM class (`folder_com.rs`). Asked on a thread of its own, as this one is
 /// marked as the UI thread.
 #[cfg(windows)]
@@ -439,7 +440,7 @@ fn app_main(mut args: Args) {
     }
     args.path = args.path.take().map(open_request::into_archive);
 
-    // `arke --quit` (the installer before it replaces the exe): returns once the resident Arke is
+    // `arke --quit` (the installer before it replaces the exe): returns once the resident copy of Carol's Explorer is
     // gone, so its files are free.
     if args.quit {
         // Only this copy: the installer and uninstaller of one copy must not close another.
@@ -447,10 +448,12 @@ fn app_main(mut args: Args) {
             return;
         };
         match instance::quit_resident_of(&exe, Duration::from_secs(10)) {
-            instance::Quit::Gone => log::info!("--quit: resident Arke gone"),
-            instance::Quit::StillRunning => log::info!("--quit: resident Arke still running"),
+            instance::Quit::Gone => log::info!("--quit: resident copy of Carol's Explorer gone"),
+            instance::Quit::StillRunning => {
+                log::info!("--quit: resident copy of Carol's Explorer still running")
+            }
             instance::Quit::OtherCopy(other) => log::info!(
-                "--quit: the resident Arke is another copy ({}), left running",
+                "--quit: the resident Carol's Explorer is another copy ({}), left running",
                 other.display()
             ),
         }
@@ -460,7 +463,7 @@ fn app_main(mut args: Args) {
     // resident one, which others would wait for while the message is up.
     #[cfg(windows)]
     if platform::sys::too_old_for_windows() {
-        log::error!("this Windows is too old for Arke's windows");
+        log::error!("this Windows is too old for Carol's Explorer's windows");
         if !args.background && !args.embedding {
             uninstall::message_box(&rust_i18n::t!("start.too_old"), false, true);
         }
@@ -483,7 +486,7 @@ fn app_main(mut args: Args) {
         return;
     }
     // Started as administrator while the shell isn't (a program running elevated opened a folder,
-    // #451): hand over to the resident Arke as usual, but never become it. With none running, start
+    // #451): hand over to the resident copy of Carol's Explorer as usual, but never become it. With none running, start
     // again as the user through the desktop shell before anything else
     // (`platform/src/windows/elevation.rs`). Not when COM started this copy, for the same reason as
     // above (and COM doesn't start it elevated: its class is per user).
@@ -541,10 +544,10 @@ fn app_main(mut args: Args) {
                 }
                 return;
             }
-            // The resident Arke went away or doesn't answer: the copy started as the user deals
+            // The resident copy of Carol's Explorer went away or doesn't answer: the copy started as the user deals
             // with it; failing that, a window here without residency.
             outcome if elevated => {
-                // Closes the pipe first, so the new copy can become the resident Arke.
+                // Closes the pipe first, so the new copy can become the resident copy of Carol's Explorer.
                 drop(outcome);
                 if !relaunch_tried && platform::sys::start_unelevated(admin) {
                     crashlog::flush(Duration::from_millis(200));
@@ -559,7 +562,7 @@ fn app_main(mut args: Args) {
         None
     };
     if args.quit {
-        log::info!("no resident Arke running");
+        log::info!("no resident copy of Carol's Explorer running");
         return;
     }
 
@@ -579,7 +582,7 @@ fn app_main(mut args: Args) {
         .as_deref()
         .filter(|_| !background && bench.is_none())
         .and_then(explorer::ahead::ColdStart::begin);
-    // The folder verbs may call the resident Arke over COM (#340).
+    // The folder verbs may call the resident copy of Carol's Explorer over COM (#340).
     if resident && bench.is_none() && platform::takeover::registration_allowed() {
         let _ = platform::takeover::serve();
     }
@@ -708,7 +711,7 @@ fn app_main(mut args: Args) {
             );
         }
         // The shell registration follows the setting in every process that is running, resident
-        // or not; only the resident Arke decides whether the folder verbs call it.
+        // or not; only the resident copy of Carol's Explorer decides whether the folder verbs call it.
         if bench.is_none() {
             platform::takeover::follow_registration(&store, resident, cx);
         }

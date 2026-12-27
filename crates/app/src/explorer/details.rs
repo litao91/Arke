@@ -663,7 +663,7 @@ impl Explorer {
     /// What comes before the name text in the Name column: the checkbox, the tree's indent and
     /// chevron at `depth`, and the icon, each with its gap.
     pub(super) fn name_lead(&self, depth: Option<u16>) -> Pixels {
-        let mut w = theme::icon() + layout::col_gap();
+        let mut w = self.file_icon() + layout::col_gap();
         if self.display.show_checkboxes {
             w += theme::icon() + layout::col_gap();
         }
@@ -723,6 +723,7 @@ impl Explorer {
         entry: &Entry,
         text_w: &dyn Fn(&str, Pixels) -> Pixels,
     ) -> Pixels {
+        let text_w = |text: &str, size: Pixels| text_w(text, size * self.file_scale());
         match col {
             Col::Name => text_w(&self.shown_name_of(entry), theme::fs_14()),
             Col::Modified | Col::Created => {
@@ -827,18 +828,15 @@ impl Explorer {
                             entry.created
                         };
                         let text = self.date_text(time, crate::prefs::full_dates());
-                        date_cell(text, width).into_any_element()
+                        date_cell(text, width)
                     }
-                    Col::Size => {
-                        size_cell(entry, self.folder_size(&entry.name), width).into_any_element()
-                    }
+                    Col::Size => size_cell(entry, self.folder_size(&entry.name), width),
                     Col::Type => text_cell(col, width, arke_core::format::type_label(entry)),
                     Col::Extension => text_cell(col, width, shown_extension(entry)),
                     // In the UI font a dash is narrow, and `rw-------` reads as a short smudge.
                     Col::Attributes if entry.mode != 0 => {
-                        text_div(col, width, entry.attributes_shown())
+                        text_cell(col, width, entry.attributes_shown())
                             .font_family(theme::mono_font())
-                            .into_any_element()
                     }
                     Col::Attributes => text_cell(col, width, entry.attributes_shown()),
                     Col::LinkTarget => self.link_target_cell(entry, width),
@@ -848,13 +846,15 @@ impl Explorer {
                     Col::Packed => number_cell(col, width, self.packed_text(entry)),
                     Col::Ratio => number_cell(col, width, self.ratio_text(entry)),
                     // Never listed after Name (Location only exists in search results).
-                    Col::Name | Col::Location => div().into_any_element(),
+                    Col::Name | Col::Location => div(),
                 }
+                .text_size(theme::fs_12() * self.file_scale())
+                .into_any_element()
             })
             .collect()
     }
 
-    fn link_target_cell(&self, entry: &Entry, width: Pixels) -> AnyElement {
+    fn link_target_cell(&self, entry: &Entry, width: Pixels) -> gpui::Div {
         let state = entry
             .is_link()
             .then(|| self.details.link_targets.targets.get(&entry.name))
@@ -864,10 +864,8 @@ impl Explorer {
             Some(LinkState::Reading) => div()
                 .w(width)
                 .flex_none()
-                .text_size(theme::fs_12())
                 .text_color(theme::text_subtle())
-                .child("…")
-                .into_any_element(),
+                .child("…"),
             Some(LinkState::Unreadable) | None => text_cell(Col::LinkTarget, width, ""),
         }
     }
@@ -1058,24 +1056,18 @@ impl DateTexts {
     }
 }
 
-/// Small muted text in a column `width` wide.
-fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyElement {
-    text_div(col, width, text).into_any_element()
-}
-
 /// A cell that reads like the Size column's: numbers, at its right edge.
-fn number_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyElement {
-    text_div(col, width, text).text_right().into_any_element()
+fn number_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> gpui::Div {
+    text_cell(col, width, text).text_right()
 }
 
-/// [`text_cell`] before it is drawn, for a cell styled further.
-fn text_div(col: Col, width: Pixels, text: impl Into<SharedString>) -> gpui::Div {
+/// Small muted text in a column `width` wide.
+fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> gpui::Div {
     div()
         .debug_selector(move || format!("cell-{}", col.key()))
         .w(width)
         .flex_none()
         .truncate()
-        .text_size(theme::fs_12())
         .text_color(theme::text_muted())
         .child(text.into())
 }

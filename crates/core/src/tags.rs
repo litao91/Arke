@@ -31,6 +31,24 @@ use crate::site::off_disk;
 /// Longest name of a tag, in characters: it is read at a glance beside a file's name.
 pub const NAME_MAX: usize = 20;
 
+/// A file may have one of these statuses in addition to any number of personal tags.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditStatus {
+    /// Waiting for review.
+    Review,
+    /// Supporting material is still needed.
+    Missing,
+    /// Requires particular attention.
+    Important,
+    /// Completed or signed off.
+    Final,
+    /// Reference material.
+    Reference,
+    /// Kept for the record.
+    Archived,
+}
+
 /// Which tag, whatever it is called.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize,
@@ -135,6 +153,10 @@ pub struct Tag {
     /// Its color.
     #[serde(default)]
     pub color: TagColor,
+    /// Only tags created by the audit menu participate in status changes. A personal tag
+    /// with the same name or color is independent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditStatus>,
 }
 
 /// `name` as a tag can be called: no leading or trailing blanks, one space between words, no
@@ -643,6 +665,32 @@ impl TagItems {
             self.items.insert(key, item);
         }
         self.revision += 1;
+    }
+
+    /// Replace the status in one pass. Save one undo record even when changing the status
+    /// of many items with different existing tags.
+    pub fn set_status<'a>(
+        &mut self,
+        paths: impl IntoIterator<Item = &'a Path>,
+        statuses: &[TagId],
+        chosen: Option<TagId>,
+    ) -> Before {
+        let mut before = Vec::new();
+        for path in paths {
+            let old = self.of(&key(path));
+            let mut tags = old.to_vec();
+            tags.retain(|id| !statuses.contains(id) || Some(*id) == chosen);
+            if let Some(tag) = chosen
+                && !tags.contains(&tag)
+            {
+                tags.push(tag);
+            }
+            if tags != old {
+                before.push((path.to_path_buf(), old.to_vec()));
+                self.put(path, tags);
+            }
+        }
+        Before(before)
     }
 
     /// Puts `tag` on `paths`, or takes it off them (`on`). What they had is returned, of those

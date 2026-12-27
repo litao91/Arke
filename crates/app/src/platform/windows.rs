@@ -179,12 +179,12 @@ fn start_menu_programs(appdata: &std::path::Path) -> PathBuf {
 pub(crate) fn autostart_shortcut(appdata: &std::path::Path) -> PathBuf {
     start_menu_programs(appdata)
         .join("Startup")
-        .join("Arke.lnk")
+        .join("Carol's Explorer.lnk")
 }
 
 /// Path of Arke's Start menu shortcut.
 pub(crate) fn start_menu_shortcut(appdata: &std::path::Path) -> PathBuf {
-    start_menu_programs(appdata).join("Arke.lnk")
+    start_menu_programs(appdata).join("Carol's Explorer.lnk")
 }
 
 fn appdata() -> Result<PathBuf, ShellError> {
@@ -3485,6 +3485,29 @@ fn set_window_rect(
     true
 }
 
+/// Pin or unpin this window without giving it focus or changing its bounds.
+pub(crate) fn set_topmost(window: WindowRef, keep: bool) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    let hwnd = HWND(window.raw() as *mut _);
+    let after = if keep { HWND_TOPMOST } else { HWND_NOTOPMOST };
+    // SAFETY: only changes the z-order of the current Arke window. Windows validates its handle.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            Some(after),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE,
+        )
+    }
+    .is_ok()
+}
+
 /// Stacks Arke's windows as `front_to_back` lists them, each right behind the one before it,
 /// without activating any (#1730): restored windows open in their taskbar order, so each new one
 /// came in front of the others.
@@ -3778,9 +3801,15 @@ mod tests {
     #[test]
     fn arke_temp_copies_are_not_recorded_as_recent() {
         let temp = Path::new(r"C:\Users\u\AppData\Local\Temp");
-        assert!(in_arke_temp(&temp.join(r"Arke\remote\h\a.txt"), temp));
+        assert!(in_arke_temp(
+            &temp.join(r"Carol's Explorer\remote\h\a.txt"),
+            temp
+        ));
         assert!(in_arke_temp(&temp.join(r"ARKE\Remote\a.txt"), temp));
-        assert!(in_arke_temp(&temp.join(r"Arke drops\1\a.txt"), temp));
+        assert!(in_arke_temp(
+            &temp.join(r"Carol's Explorer drops\1\a.txt"),
+            temp
+        ));
         assert!(!in_arke_temp(&temp.join("a.txt"), temp));
         assert!(!in_arke_temp(&temp.join(r"Arkeology\a.txt"), temp));
         assert!(!in_arke_temp(Path::new(r"C:\Docs\a.txt"), temp));
@@ -3951,14 +3980,16 @@ fn open_group(files: &[PathBuf]) -> bool {
 }
 
 /// Whether `path` is under Arke's folders in `temp`: `Arke` (holds the remote cache, see
-/// `paths::remote_cache_dir`) or `Arke drops` ([`arke_core::path::key`]), not the folder itself.
+/// `paths::remote_cache_dir`) or `Carol's Explorer drops` ([`arke_core::path::key`]), not the folder itself.
 /// Pure.
 fn in_arke_temp(path: &Path, temp: &Path) -> bool {
     let path = arke_core::path::key(path);
-    [crate::paths::APP_DIR, "Arke drops"].iter().any(|name| {
-        let root = arke_core::path::key(&temp.join(name));
-        path != root && arke_core::path::key_within(&path, &root)
-    })
+    [crate::paths::APP_DIR, "Carol's Explorer drops"]
+        .iter()
+        .any(|name| {
+            let root = arke_core::path::key(&temp.join(name));
+            path != root && arke_core::path::key_within(&path, &root)
+        })
 }
 
 fn is_lnk(path: &Path) -> bool {

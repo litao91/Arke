@@ -1320,23 +1320,23 @@ whats_new.changelog:
   sk: Úplný zoznam zmien
   cs: Úplný seznam změn
 whats_new.star:
-  en: "If Arke is useful to you, a ⭐ on GitHub helps other people find it."
-  zh-TW: "覺得 Arke 好用的話，到 GitHub 點個 ⭐，能讓更多人找到它。"
-  zh-CN: "觉得 Arke 好用的话，到 GitHub 点个 ⭐，能让更多人找到它。"
-  de: "Wenn Arke Ihnen nützlich ist, hilft ein ⭐ auf GitHub anderen, es zu finden."
-  es: "Si Arke le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuentren."
-  pt-BR: "Se o Arke for útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontrá-lo."
-  ja: "Arke が役に立ったら、GitHub で ⭐ を付けると、ほかの人が見つけやすくなります。"
-  ru: "Если Arke вам полезен, звезда ⭐ на GitHub поможет другим найти его."
-  fr: "Si Arke vous est utile, une ⭐ sur GitHub aide d'autres personnes à le trouver."
-  ko: "Arke가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 찾을 수 있게 도와주세요."
-  th: "หาก Arke มีประโยชน์กับคุณ การกด ⭐ บน GitHub ช่วยให้คนอื่นพบ Arke ได้ง่ายขึ้น"
-  vi: Nếu thấy Arke hữu ích, một ⭐ trên GitHub sẽ giúp nhiều người khác tìm thấy nó.
-  it: Se Arke ti è utile, una ⭐ su GitHub aiuta altre persone a trovarlo.
-  pl: Jeśli Arke jest przydatny, ⭐ na GitHubie pomoże innym go znaleźć.
-  uk: Якщо Arke вам корисний, ⭐ на GitHub допоможе іншим його знайти.
-  sk: Ak je Arke pre vás užitočný, ⭐ na GitHube pomôže ďalším ľuďom ho nájsť.
-  cs: Pokud je Arke užitečný, ⭐ na GitHubu pomůže ostatním ho najít.
+  en: "View the original project on GitHub"
+  zh-TW: "在 GitHub 檢視原始專案"
+  zh-CN: "在 GitHub 上查看原项目"
+  de: "Originalprojekt auf GitHub ansehen"
+  es: "Ver el proyecto original en GitHub"
+  pt-BR: "Ver o projeto original no GitHub"
+  ja: "GitHub で元のプロジェクトを見る"
+  ru: "Посмотреть исходный проект на GitHub"
+  fr: "Voir le projet d’origine sur GitHub"
+  ko: "GitHub에서 원본 프로젝트 보기"
+  th: "ดูโปรเจกต์ต้นฉบับบน GitHub"
+  vi: "Xem dự án gốc trên GitHub"
+  it: "Vedi il progetto originale su GitHub"
+  pl: "Zobacz oryginalny projekt na GitHub"
+  uk: "Переглянути вихідний проєкт на GitHub"
+  sk: "Zobraziť pôvodný projekt na GitHub"
+  cs: "Zobrazit původní projekt na GitHub"
 whats_new.highlights:
   en: Highlights of this version
   zh-TW: 這版重點

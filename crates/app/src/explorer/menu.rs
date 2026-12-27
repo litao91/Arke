@@ -59,6 +59,7 @@ mod keys;
 mod lazy;
 mod new_types;
 mod open_with;
+mod panes;
 mod parts;
 mod recall;
 mod render;
@@ -225,14 +226,12 @@ pub(crate) enum MenuCommand {
     Compress,
     /// Move the selection into a new folder.
     MoveToNewFolder,
-    /// Split view: copy the selection to the other pane's folder (Alt+C).
-    CopyToPeer,
-    /// Split view: move the selection to the other pane's folder (Alt+M).
-    MoveToPeer,
-    /// Split view: extract the archives selected into the other pane's folder (#1501).
-    ExtractToPeer,
-    /// Split view: compress the selection into a zip in the other pane's folder (#1501).
-    CompressToPeer,
+    /// Pane transfers use the index in the menu's snapshot. None is the row partner,
+    /// the only destination advertised with the copy or move shortcut.
+    CopyToPane(Option<usize>),
+    MoveToPane(Option<usize>),
+    ExtractToPane(Option<usize>),
+    CompressToPane(Option<usize>),
     /// Use this image as the Arke background.
     SetBackground,
     /// Import this `.json` as an Arke settings backup.
@@ -332,6 +331,8 @@ pub(crate) enum MenuCommand {
     ToggleTag(arke_core::tags::TagId),
     /// "Tags": make the tag typed, on the targets.
     MakeTag,
+    /// Set a single workflow status without removing personal tags.
+    AuditStatus(Option<arke_core::tags::AuditStatus>),
     /// The status row's menu: tags on or off.
     TurnTags(bool),
     /// Split view, from the pane row's "⋯": synchronized browsing on or off.
@@ -384,8 +385,8 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
         C::OpenInSplit => Icon::Split,
         C::OpenInNewWindow | C::DropShortcut | C::NewShortcut | C::PasteShortcut => Icon::External,
-        C::Cut | C::DropMove | C::MoveToPeer => Icon::Cut,
-        C::Copy | C::CopyAddress | C::DropCopy | C::CopyToPeer | C::CopyText => Icon::Copy,
+        C::Cut | C::DropMove | C::MoveToPane(_) => Icon::Cut,
+        C::Copy | C::CopyAddress | C::DropCopy | C::CopyToPane(_) | C::CopyText => Icon::Copy,
         C::Paste | C::PasteInto => Icon::Paste,
         C::Rename | C::EditAddress => Icon::Rename,
         C::Delete | C::DeleteForever | C::ClearHistory | C::DropRecycle | C::DropDelete => {
@@ -396,7 +397,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Undo => Icon::Undo,
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
-        C::Compress | C::ExtractAll | C::ExtractToPeer | C::CompressToPeer => Icon::Zip,
+        C::Compress | C::ExtractAll | C::ExtractToPane(_) | C::CompressToPane(_) => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
         C::ViewList => Icon::ViewFlow,
@@ -477,8 +478,8 @@ pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
         C::Redo => "redo",
         C::Refresh => "refresh",
         C::OpenInNewTab => "open_in_new_tab",
-        C::CopyToPeer => "copy_to_peer",
-        C::MoveToPeer => "move_to_peer",
+        C::CopyToPane(None) => "copy_to_peer",
+        C::MoveToPane(None) => "move_to_peer",
         C::AddToShelf => "add_to_shelf",
         C::CopyPath => "copy_as_path",
         C::EditAddress => "focus_path_bar",
@@ -895,6 +896,8 @@ pub(crate) struct ContextMenu {
     focus: FocusHandle,
     /// Menu targets and whether each is a folder (empty means the folder background).
     targets: Vec<(PathBuf, bool)>,
+    /// Keep actions tied to the folders the user saw when the menu opened.
+    panes: super::PaneTargets,
     /// "Show more options": Windows menu still held by the menu process.
     shell_session: Option<u64>,
     /// "Show more options" still loading: id of this request.
@@ -1131,6 +1134,7 @@ impl ContextMenu {
             action: 0,
             focus,
             targets,
+            panes: super::PaneTargets::default(),
             shell_session: None,
             shell_request: None,
             whole_partial: false,

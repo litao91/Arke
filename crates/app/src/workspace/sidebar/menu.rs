@@ -1779,7 +1779,7 @@ impl Workspace {
         let two = self.sides.is_some();
         if !two && !self.can_be_beside(ix) {
             // A page that takes the whole width: neither would be seen beside the other.
-        } else if two || (ix == self.active && Self::horizontal_tabs(cx)) {
+        } else if two || (ix == self.active && self.window_sides(cx)) {
             // Its side would be empty without it, and gone.
             if self.side_range(self.is_right(ix)).len() > 1 {
                 rows.push(row(
@@ -1809,7 +1809,10 @@ impl Workspace {
     )]
     pub(super) fn tab_menu(&self, ix: usize, cx: &App) -> Vec<(SharedString, SidebarAction)> {
         let pinned = self.tabs.get(ix).is_some_and(|t| t.pinned);
-        let split = self.tabs.get(ix).is_some_and(Tab::is_split);
+        let split = self
+            .tabs
+            .get(ix)
+            .is_some_and(|t| t.layout() != crate::settings::PaneLayout::Single);
         // The tab's folder can go in the sidebar's favorites (the same as a folder's own menu:
         // the tiles, then the list below once they are full).
         let folder = self

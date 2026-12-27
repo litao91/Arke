@@ -1356,6 +1356,7 @@ impl PreviewPane {
                 },
                 PreviewData::Text(head) => PreviewBody::Text {
                     encoding: head.encoding,
+                    table: None,
                     doc: Rc::new(TextDoc::new(
                         generation,
                         head,
@@ -1369,6 +1370,7 @@ impl PreviewPane {
                 },
                 PreviewData::Gzip { inner, text } => match text {
                     Some((lines, encoding)) => PreviewBody::Text {
+                        table: None,
                         doc: Rc::new(TextDoc::new(
                             generation,
                             TextHead {

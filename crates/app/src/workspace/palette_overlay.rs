@@ -180,11 +180,12 @@ impl Workspace {
         }
         let shell = Arc::clone(&self.services.shell);
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
+        let panes = &self.active_view().read(cx).pane.targets;
         let command_rows = crate::commands::palette_order(&settings.recent_commands)
             .into_iter()
             .map(|c| Command {
                 id: c.id,
-                label: c.label(cx),
+                label: panes.command_label(c.id).unwrap_or_else(|| c.label(cx)),
                 shortcut: crate::commands::shown_key(c, &settings.shortcuts, cx),
             })
             .collect();

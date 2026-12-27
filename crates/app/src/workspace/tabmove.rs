@@ -36,6 +36,7 @@ pub(crate) struct MovedTab {
     panes: Vec<KeptPane>,
     active_pane: usize,
     ratio: f32,
+    grid: Option<crate::settings::PaneGrid>,
     pinned: bool,
     /// The name a pinned tab was given.
     name: Option<String>,
@@ -414,6 +415,7 @@ impl Workspace {
         (!panes.is_empty()).then(|| MovedTab {
             active_pane: tab.active_pane.min(panes.len() - 1),
             ratio: tab.pair.ratio,
+            grid: tab.pair.grid,
             pinned: tab.pinned,
             name: tab.name.clone().filter(|_| tab.pinned),
             synced: tab.pair.synced && panes.len() > 1,
@@ -472,16 +474,17 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(second) = moved.panes.get(1) {
-            // On top it goes to both sides, or becomes two tabs (`settle_tabs`).
-            self.split_tab(ix, second.path.clone(), window, cx);
-        }
-        let Some(tab) = self.tabs.get_mut(ix) else {
-            return;
-        };
-        tab.pair.ratio = moved.ratio.clamp(0.2, 0.8);
+        self.add_panes(
+            ix,
+            moved.panes.iter().skip(1).map(|p| p.path.clone()),
+            window,
+            cx,
+        );
+        let tab = &mut self.tabs[ix];
+        tab.pair.ratio = moved.ratio.clamp(0.15, 0.85);
         tab.pair.synced = moved.synced && tab.is_split();
-        let (id, side) = (tab.id, moved.active_pane.min(tab.panes.len() - 1));
+        tab.restore_grid(moved.grid, moved.active_pane);
+        let (id, side) = (tab.id, tab.active_pane);
         self.active = ix;
         self.restore_panes(ix, moved.panes, true, window, cx);
         self.activate_pane(ix, side, window, cx);

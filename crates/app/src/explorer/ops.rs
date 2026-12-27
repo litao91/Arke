@@ -1223,7 +1223,7 @@ impl JobEnv {
             match program.hand_off(&*self.shell, op) {
                 Ok(()) => return (Ok(OpOutcome::Done), None, true, None, None),
                 Err(err) => log::warn!(
-                    "the external copy program ({}) did not start, copying in Arke: {err}",
+                    "the external copy program ({}) did not start, copying in Carol's Explorer: {err}",
                     program.program.display()
                 ),
             }
@@ -2257,7 +2257,9 @@ fn external_copy(line: &str) -> Option<crate::external::Command> {
     match crate::external::Command::parse(line, crate::external::Use::Copy)? {
         Ok(program) => Some(program),
         Err(err) => {
-            log::warn!("the external copy program setting can't be used, copying in Arke: {err}");
+            log::warn!(
+                "the external copy program setting can't be used, copying in Carol's Explorer: {err}"
+            );
             None
         }
     }
@@ -2290,7 +2292,7 @@ impl Explorer {
 
     /// Full paths of the selection (only visible items while filtering), with their names. In
     /// search mode, the selected results, which may be in different folders.
-    pub(super) fn selected_targets(&self) -> Vec<(PathBuf, Arc<str>)> {
+    pub(crate) fn selected_targets(&self) -> Vec<(PathBuf, Arc<str>)> {
         if self.search.mode {
             return self
                 .selected_hits()
@@ -2304,8 +2306,7 @@ impl Explorer {
         let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
             return Vec::new();
         };
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
+        self.selected_entries_in(&view)
             .map(|e| (model.path.join(&*e.name), Arc::clone(&e.name)))
             .collect()
     }
@@ -2317,7 +2318,7 @@ impl Explorer {
         if self.copy_preview_text(cx) {
             return;
         }
-        self.put_on_clipboard(false, cx);
+        self.copy_selection(super::PaneCopy::Files, cx);
     }
 
     pub(super) fn cut_files(&mut self, _: &CutFiles, _: &mut Window, cx: &mut Context<Self>) {
@@ -2697,7 +2698,7 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pane.peer.is_some() {
+        if self.pane.targets.peer().is_some() {
             self.transfer_to_peer(false, cx);
         } else {
             cx.propagate();
@@ -2711,7 +2712,7 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pane.peer.is_some() {
+        if self.pane.targets.peer().is_some() {
             self.transfer_to_peer(true, cx);
         } else {
             cx.propagate();
@@ -2720,14 +2721,28 @@ impl Explorer {
 
     /// Copies or moves the selection to the other pane's folder via IFileOperation.
     pub(crate) fn transfer_to_peer(&mut self, is_move: bool, cx: &mut Context<Self>) {
-        let Some(dest) = self.pane.peer.clone() else {
+        let Some(dest) = self.pane.targets.peer().map(Path::to_path_buf) else {
             return;
         };
+        if !is_move && self.pane.split {
+            self.copy_selection(super::PaneCopy::Into(dest), cx);
+            return;
+        }
         let sources: Vec<PathBuf> = self
             .selected_targets()
             .into_iter()
             .map(|(p, _)| p)
             .collect();
+        self.transfer_to_pane(sources, dest, is_move, cx);
+    }
+
+    pub(super) fn transfer_to_pane(
+        &mut self,
+        sources: Vec<PathBuf>,
+        dest: PathBuf,
+        is_move: bool,
+        cx: &mut Context<Self>,
+    ) {
         if !sources.is_empty() && sources.iter().all(|p| p.parent() == Some(dest.as_path())) {
             self.notice.text = Some(t!("ops.same_folder").into_owned());
             cx.notify();
@@ -4497,6 +4512,7 @@ impl Explorer {
     /// Selects items that just arrived in this folder (a copy or move from either pane), like a
     /// paste does, and scrolls to them. Names not listed yet are picked up when they appear.
     pub(crate) fn select_arrived(&mut self, names: Vec<Arc<str>>, cx: &mut Context<Self>) {
+        self.begin_pane_pick(false, cx);
         self.selection = Selection::default();
         self.selection.select_names(names);
         self.scroll_to_cursor = Some(ScrollStrategy::Nearest);

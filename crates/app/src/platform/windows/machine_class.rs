@@ -6,7 +6,7 @@
 //! registration (`arke_core::folder_handler::machine`) for every copy the installer didn't install
 //! for all users, written with administrator approval.
 //!
-//! - Turning "Open folders in Arke" on asks once for approval (UAC) when the machine-wide class
+//! - Turning "Open folders in Carol's Explorer" on asks once for approval (UAC) when the machine-wide class
 //!   doesn't reach this Arke. Declined, the setting is on all the same; only programs running as
 //!   administrator keep opening File Explorer, and Settings says so in the setting's row, with a
 //!   "Fix" button that asks again ([`fix`]).
@@ -15,7 +15,7 @@
 //!   on name the class, and [`run_job`] copes with it next time.
 //! - An all-users install already has the installer's registration: nothing is asked or changed.
 //! - Arke itself never runs as administrator. A separate, short run of the same exe does the
-//!   writing ([`run_cli`]): `arke.exe --register-elevated "<exe>"` or `--unregister-elevated
+//!   writing ([`run_cli`]): `Carol's Explorer.exe --register-elevated "<exe>"` or `--unregister-elevated
 //!   "<exe>"`. It accepts exactly one argument, which must name its own exe, writes or deletes
 //!   only the keys of Arke's class, and exits.
 
@@ -26,9 +26,9 @@ use arke_core::folder_handler::Registry;
 use arke_core::folder_handler::machine::{self, Machine};
 use gpui::{App, BorrowAppContext as _, Global};
 
-/// `arke.exe --register-elevated "<exe>"`: registers the class machine-wide for `<exe>`.
+/// `Carol's Explorer.exe --register-elevated "<exe>"`: registers the class machine-wide for `<exe>`.
 pub(crate) const REGISTER_ARG: &str = "--register-elevated";
-/// `arke.exe --unregister-elevated "<exe>"`: removes what Arke registered for `<exe>`.
+/// `Carol's Explorer.exe --unregister-elevated "<exe>"`: removes what Arke registered for `<exe>`.
 pub(crate) const UNREGISTER_ARG: &str = "--unregister-elevated";
 
 /// The elevated run's exit code when it refused its arguments.
@@ -145,7 +145,7 @@ pub(crate) fn run_job(machine: &dyn MachineClass, job: Job) -> bool {
 /// What Settings shows about it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Status {
-    /// Programs running as administrator miss this Arke, and "Fix" would change that.
+    /// Programs running as administrator miss this Carol's Explorer, and "Fix" would change that.
     pub(crate) missing: bool,
     /// A job runs (an approval prompt may be up).
     pub(crate) busy: bool,
@@ -304,7 +304,7 @@ fn perform(reg: &dyn Registry, job: &Elevated) -> u8 {
     if done.is_ok() { 0 } else { FAILED }
 }
 
-/// `arke.exe --register-elevated "<exe>"` and `--unregister-elevated "<exe>"`, started elevated by
+/// `Carol's Explorer.exe --register-elevated "<exe>"` and `--unregister-elevated "<exe>"`, started elevated by
 /// [`SystemMachine::change`]; `None` for any other command line. Exits 0 when done,
 /// [`REFUSED`] for arguments [`parse`] refuses, [`FAILED`] when the registry refused. Writes no
 /// log (it runs before Arke's log is opened); the Arke that started it logs the exit code.
@@ -330,9 +330,9 @@ pub(super) mod tests {
     use parking_lot::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    const EXE: &str = r"D:\APP\Tool\Arke\arke.exe";
+    const EXE: &str = r"D:\APP\Tool\Carol's Explorer\Carol's Explorer.exe";
     const SERVER: &str =
-        r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
+        r"Software\Classes\CLSID\{2B56A05A-518C-4FE5-B7F6-C8C8DA79A0A1}\LocalServer32";
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|&a| a.to_owned()).collect()
@@ -345,45 +345,64 @@ pub(super) mod tests {
         let own = Path::new(EXE);
         let parse = |list: &[&str]| parse(&args(list), own, false);
         assert_eq!(
-            parse(&["arke.exe", REGISTER_ARG, EXE]),
+            parse(&["Carol's Explorer.exe", REGISTER_ARG, EXE]),
             Ok(Elevated::Register(own.to_path_buf()))
         );
         assert_eq!(
-            parse(&["arke.exe", UNREGISTER_ARG, &EXE.to_lowercase()]),
+            parse(&["Carol's Explorer.exe", UNREGISTER_ARG, &EXE.to_lowercase()]),
             Ok(Elevated::Unregister(own.to_path_buf())),
             "letter case aside"
         );
         let other_program = r"C:\Windows\System32\cmd.exe";
-        let round_about = r"D:\APP\Tool\Arke\..\Arke\arke.exe";
-        let script = r"D:\APP\Tool\Arke\arke.bat";
-        let injected = r#"D:\APP\Tool\Arke\arke.exe" --x ""#;
+        let round_about = r"D:\APP\Tool\Carol's Explorer\..\Carol's Explorer\Carol's Explorer.exe";
+        let script = r"D:\APP\Tool\Carol's Explorer\arke.bat";
+        let injected = r#"D:\APP\Tool\Carol's Explorer\Carol's Explorer.exe" --x ""#;
         for (list, why) in [
-            (&["arke.exe", REGISTER_ARG][..], Refused::Arguments),
             (
-                &["arke.exe", REGISTER_ARG, EXE, EXE][..],
+                &["Carol's Explorer.exe", REGISTER_ARG][..],
                 Refused::Arguments,
             ),
-            (&["arke.exe", "--register", EXE][..], Refused::Arguments),
             (
-                &["arke.exe", REGISTER_ARG, other_program][..],
+                &["Carol's Explorer.exe", REGISTER_ARG, EXE, EXE][..],
+                Refused::Arguments,
+            ),
+            (
+                &["Carol's Explorer.exe", "--register", EXE][..],
+                Refused::Arguments,
+            ),
+            (
+                &["Carol's Explorer.exe", REGISTER_ARG, other_program][..],
                 Refused::NotThisExe,
             ),
             (
-                &["arke.exe", REGISTER_ARG, round_about][..],
+                &["Carol's Explorer.exe", REGISTER_ARG, round_about][..],
                 Refused::NotThisExe,
             ),
             (
-                &["arke.exe", REGISTER_ARG, "arke.exe"][..],
+                &["Carol's Explorer.exe", REGISTER_ARG, "Carol's Explorer.exe"][..],
                 Refused::NotAnExe,
             ),
-            (&["arke.exe", REGISTER_ARG, script][..], Refused::NotAnExe),
-            (&["arke.exe", REGISTER_ARG, injected][..], Refused::NotAnExe),
-            (&["arke.exe", REGISTER_ARG, ""][..], Refused::NotAnExe),
+            (
+                &["Carol's Explorer.exe", REGISTER_ARG, script][..],
+                Refused::NotAnExe,
+            ),
+            (
+                &["Carol's Explorer.exe", REGISTER_ARG, injected][..],
+                Refused::NotAnExe,
+            ),
+            (
+                &["Carol's Explorer.exe", REGISTER_ARG, ""][..],
+                Refused::NotAnExe,
+            ),
         ] {
             assert_eq!(parse(list), Err(why), "{list:?}");
         }
         assert_eq!(
-            super::parse(&args(&["arke.exe", REGISTER_ARG, EXE]), own, true),
+            super::parse(
+                &args(&["Carol's Explorer.exe", REGISTER_ARG, EXE]),
+                own,
+                true
+            ),
             Err(Refused::Portable)
         );
     }
@@ -480,12 +499,15 @@ pub(super) mod tests {
     #[test]
     fn leaves_an_all_users_install_alone() {
         let fake = FakeMachine::new(true);
-        let class = r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
-        let app_id = r"Software\Classes\AppID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
+        let class = r"Software\Classes\CLSID\{2B56A05A-518C-4FE5-B7F6-C8C8DA79A0A1}";
+        let app_id = r"Software\Classes\AppID\{2B56A05A-518C-4FE5-B7F6-C8C8DA79A0A1}";
         fake.reg
             .put(class, "AppID", arke_core::folder_handler::ARKE_CLSID);
         fake.reg.put(app_id, "RunAs", machine::RUN_AS);
-        for exe in [EXE, r"C:\Program Files\Arke\arke.exe"] {
+        for exe in [
+            EXE,
+            r"C:\Program Files\Carol's Explorer\Carol's Explorer.exe",
+        ] {
             fake.reg.put(SERVER, "", &format!("\"{exe}\""));
             assert!(!run_job(&fake, Job::Register), "{exe}");
             assert!(!run_job(&fake, Job::Unregister), "{exe}");

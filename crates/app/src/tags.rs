@@ -15,6 +15,7 @@
 //!   it did ([`Follower`]), however it was started. What other programs do is found out
 //!   (`outside.rs`).
 
+pub(crate) mod audit;
 mod journal;
 mod outside;
 
@@ -760,17 +761,36 @@ impl TagStore {
         if let Some(tag) = named(&known, &name) {
             return Some(tag.id);
         }
+        self.create_tag(
+            name,
+            color.unwrap_or_else(|| next_color(&known)),
+            None,
+            &known,
+            cx,
+        )
+    }
+
+    fn create_tag(
+        &mut self,
+        name: String,
+        color: TagColor,
+        audit: Option<arke_core::tags::AuditStatus>,
+        known: &[Tag],
+        cx: &mut Context<Self>,
+    ) -> Option<TagId> {
         // Past every number still in use: an item's tag never becomes another one.
         let highest = known.iter().map(|tag| tag.id.0);
         let used = self.items.totals();
         let id = highest
             .chain(used.keys().map(|id| id.0))
             .max()
-            .map_or(1, |id| id + 1);
+            .unwrap_or_default()
+            .checked_add(1)?;
         let tag = Tag {
             id: TagId(id),
             name,
-            color: color.unwrap_or_else(|| next_color(&known)),
+            color,
+            audit,
         };
         // Before the file was read nobody knows whether this is the first.
         if self.loaded {
@@ -808,7 +828,12 @@ impl TagStore {
         if name.is_empty() || taken {
             return false;
         }
-        let new = Tag { id, name, color };
+        let new = Tag {
+            id,
+            name,
+            color,
+            audit: old.audit,
+        };
         if new == *old {
             return true;
         }

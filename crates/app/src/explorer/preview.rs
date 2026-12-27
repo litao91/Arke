@@ -76,6 +76,7 @@ mod pane;
 mod pdf_pane;
 mod quick_look;
 mod select;
+mod table;
 mod text;
 mod video;
 mod zoom;
@@ -211,6 +212,8 @@ pub(crate) enum PreviewBody {
     Text {
         doc: Rc<TextDoc>,
         encoding: TextEncoding,
+        /// Built only on request, for a delimited text file in Quick Look.
+        table: Option<Box<WorkbookView>>,
         /// Set for the text inside a `.gz` file (its details are listed with the file's)
         inner: Option<GzipInner>,
     },
@@ -742,8 +745,12 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        self.preview
-            .update(cx, |p, cx| p.look_zoom_key(steps, window, cx));
+        if self.quick_look.open {
+            self.preview
+                .update(cx, |p, cx| p.look_zoom_key(steps, window, cx));
+        } else {
+            self.change_pane_zoom(steps, cx);
+        }
     }
 
     /// Ctrl+Shift+Enter in Quick Look (see [`PreviewPane::look_open_with_key`]).

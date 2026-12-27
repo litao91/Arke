@@ -635,7 +635,7 @@ pub fn start() -> flume::Receiver<DriveEvent> {
 }
 
 fn run(events: flume::Sender<DriveEvent>) -> windows::core::Result<()> {
-    let class = w!("ArkeDeviceNotify");
+    let class = w!("CarolsExplorerDeviceNotify");
     // SAFETY: module handle of this exe; the class struct and its strings outlive the call.
     let instance = unsafe { GetModuleHandleW(None) }?;
     let wc = WNDCLASSW {
@@ -655,7 +655,7 @@ fn run(events: flume::Sender<DriveEvent>) -> windows::core::Result<()> {
         CreateWindowExW(
             WS_EX_TOOLWINDOW,
             class,
-            w!("Arke device notifications"),
+            w!("Carol's Explorer device notifications"),
             WS_POPUP,
             0,
             0,

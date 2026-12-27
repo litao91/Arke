@@ -699,7 +699,7 @@ fn respond(
             if matches!(target, Target::Window(_)) {
                 return Err(ApiError::new(
                     ErrorCode::Unavailable,
-                    "search is not answered over WM_COPYDATA, use arke.exe --api or its pipe",
+                    "search is not answered over WM_COPYDATA, use \"Carol's Explorer.exe\" --api or its pipe",
                 ));
             }
             if let Some(folder) = &search.folder {
@@ -958,7 +958,10 @@ impl Env for NotRunning {
 
     fn search(&self, _: &Search) -> Result<Found, ApiError> {
         // The computer index lives in a running Arke (and `arke.exe --api` never reads it).
-        Err(ApiError::new(ErrorCode::Unavailable, "Arke is not running"))
+        Err(ApiError::new(
+            ErrorCode::Unavailable,
+            "Carol's Explorer is not running",
+        ))
     }
 }
 
@@ -968,7 +971,10 @@ pub(crate) fn serve(request: &[u8], target: Target, queue: &flume::Sender<Action
     if let Some(action) = answer.action
         && queue.send(action).is_err()
     {
-        return error_reply(&ApiError::new(ErrorCode::Unavailable, "Arke is quitting"));
+        return error_reply(&ApiError::new(
+            ErrorCode::Unavailable,
+            "Carol's Explorer is quitting",
+        ));
     }
     answer.reply
 }

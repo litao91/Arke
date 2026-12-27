@@ -52,6 +52,30 @@ pub fn search_text<T>(
     stop: &mut dyn FnMut() -> bool,
     found: &mut dyn FnMut(&str) -> Option<T>,
 ) -> Option<T> {
+    let doc = load_document(reader, stop)?;
+    for page in doc.get_pages().into_values().take(MAX_PAGES) {
+        if stop() {
+            return None;
+        }
+        let Some(text) = page_text(&doc, page, stop) else {
+            continue;
+        };
+        if let Some(hit) = text.lines().find_map(|line| {
+            let line = line.trim();
+            if line.is_empty() { None } else { found(line) }
+        }) {
+            return Some(hit);
+        }
+    }
+    None
+}
+
+/// Count pages under the same size and decompression limits used by content search.
+pub(crate) fn page_count(reader: impl Read) -> Option<usize> {
+    Some(load_document(reader, &mut || false)?.get_pages().len())
+}
+
+fn load_document(reader: impl Read, stop: &mut dyn FnMut() -> bool) -> Option<Document> {
     let mut bytes = Vec::new();
     reader.take(MAX_FILE + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > MAX_FILE || !is_pdf(&bytes) || stop() {
@@ -68,21 +92,7 @@ pub fn search_text<T>(
     if doc.is_encrypted() {
         return None;
     }
-    for page in doc.get_pages().into_values().take(MAX_PAGES) {
-        if stop() {
-            return None;
-        }
-        let Some(text) = page_text(&doc, page, stop) else {
-            continue;
-        };
-        if let Some(hit) = text.lines().find_map(|line| {
-            let line = line.trim();
-            if line.is_empty() { None } else { found(line) }
-        }) {
-            return Some(hit);
-        }
-    }
-    None
+    Some(doc)
 }
 
 /// A PDF header in the first kilobyte (some writers put junk before it).

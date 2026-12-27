@@ -7,7 +7,7 @@
 //! Layout is a frame with one sheet of paper: the sidebar and top bar are drawn on the frame and the
 //! file list is the only paper. The sidebar holds favorite tiles, This PC, then Arc-style vertical tabs.
 //!
-//! A tab has one or two panes (dual pane, like Arc's split tabs). Each pane is an independent `Explorer`
+//! A tab holds up to four panes in a grid. Each pane is an independent `Explorer`
 //! with its own directory service, history and filter. Only the active tab renders; background tabs keep watching.
 //!
 //! Ctrl+T opens the location palette (`palette.rs`): Enter opens a new tab, Shift+Enter opens a split.
@@ -48,10 +48,12 @@ pub(crate) mod menuprefs;
 mod nav;
 mod pages;
 mod palette_overlay;
+mod pane_grid;
 pub(crate) use palette_overlay::new_tab_label;
 mod panes;
 pub(crate) mod pindrop;
 mod place_rename;
+mod quick_tools;
 mod rail;
 mod recycle_page;
 mod render;
@@ -132,6 +134,41 @@ actions!(
         /// Two panes beside each other, or back to one: the split button (#1960; no key by
         /// default, nor for the two after it).
         ToggleSplit,
+        PaneSingle,
+        PaneColumns,
+        PaneRows,
+        PaneGrid,
+        FocusPane1,
+        FocusPane2,
+        FocusPane3,
+        FocusPane4,
+        ToggleQuickBar,
+        QuickBarLeft,
+        QuickBarRight,
+        QuickBarTop,
+        QuickBarBottom,
+        KeepOnTop,
+        ToggleDrives,
+        RefreshPanes,
+        ZoomInterfaceIn,
+        ZoomInterfaceOut,
+        ZoomInterfaceReset,
+        FileTools,
+        SyncFiles,
+        RenameWithRules,
+        FindDuplicates,
+        CollectFiles,
+        OrganizeFiles,
+        ExportDirectory,
+        FileUsers,
+        NewWordDocument,
+        NewExcelWorkbook,
+        CopyFileNames,
+        AuditFolders,
+        AuditInventory,
+        IndexFiles,
+        VerifyChecksums,
+        SummarizeTags,
         /// Dual pane: the left side goes to the right and the right one to the left (#2055).
         SwapPanes,
         /// Dual pane: the other pane opens this one's folder (#2055).
@@ -173,6 +210,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     crate::net_dialog::bind_keys(cx);
     workspace_card::bind_keys(cx);
     crate::archive_password::bind_keys(cx);
+    crate::file_tools::bind_keys(cx);
     crate::recycle_bin::bind_keys(cx);
     crate::home::bind_keys(cx);
     crate::page_filter::bind_keys(cx);
@@ -188,12 +226,31 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-pagedown", NextTab, ctx),
         KeyBinding::new("ctrl-shift-tab", PrevTab, ctx),
         KeyBinding::new("ctrl-pageup", PrevTab, ctx),
+        KeyBinding::new("alt-1", FocusPane1, ctx),
+        KeyBinding::new("alt-2", FocusPane2, ctx),
+        KeyBinding::new("alt-3", FocusPane3, ctx),
+        KeyBinding::new("alt-4", FocusPane4, ctx),
+        KeyBinding::new("ctrl-shift-r", RefreshPanes, ctx),
+        KeyBinding::new("ctrl-shift-numpadadd", ZoomInterfaceIn, ctx),
+        KeyBinding::new("ctrl-shift-numpadsubtract", ZoomInterfaceOut, ctx),
         KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
+    crate::commands::bind_mapped(
+        "Workspace",
+        [
+            (
+                "ctrl-shift-=",
+                Box::new(ZoomInterfaceIn) as Box<dyn gpui::Action>,
+            ),
+            ("ctrl-shift--", Box::new(ZoomInterfaceOut)),
+            ("ctrl-shift-0", Box::new(ZoomInterfaceReset)),
+        ],
+        cx,
+    );
     sidebar_keys::bind_keys(cx);
     // Shift+Alt with the arrows moves a favorite or a pinned command, as a drag does (#836).
     crate::key_reorder::bind_keys(cx, "Sidebar", crate::key_reorder::Layout::Tiles);
@@ -237,7 +294,7 @@ struct Pane {
 struct Tab {
     /// Stable identity across reorders.
     id: u64,
-    /// One pane normally, two in dual pane.
+    /// Up to four panes, in grid slot order. The layout determines which are visible.
     panes: Vec<Pane>,
     active_pane: usize,
     /// Tabs on top, the window split: this tab is on the right side (`sides.rs`). Says nothing
@@ -397,6 +454,8 @@ pub(crate) struct Dividers {
     sidebar_from: f32,
     /// Dragging the divider between the panes.
     panes: bool,
+    /// Dragging the horizontal divider between rows.
+    rows: bool,
 }
 
 /// The Ctrl+T palette over the window: the one open (and the window's subscription to it), and
@@ -470,6 +529,7 @@ pub(crate) struct Workspace {
     dropdown_window: Rc<std::cell::Cell<Option<gpui::AnyWindowHandle>>>,
     /// The dividers being dragged: the sidebar's edge and the one between the panes (the line
     /// above the sidebar's tabs is the sidebar's own).
+    pane_tools: quick_tools::PaneTools,
     pub(crate) dividers: Dividers,
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
@@ -490,7 +550,7 @@ pub(crate) struct Workspace {
     /// What this window does once settings load.
     startup: Startup,
     /// It starts in two sides once it is where the settings say (`start_split`).
-    split_at_start: bool,
+    split_at_start: Option<crate::settings::StartSplit>,
     /// Opened at the default place, before the settings were read: they say where it goes.
     opened_before_settings: bool,
     /// Opened on a folder asked for (on the command line, by another program): a first run's
@@ -521,6 +581,8 @@ pub(crate) struct Workspace {
     /// notice.
     _redraw: Vec<Subscription>,
     last_viewport_width: gpui::Pixels,
+    /// Height below the title and tab strip, before dividing into rows.
+    pane_height: gpui::Pixels,
     /// What the window's title was last set to: it follows the active tab, so it's kept per
     /// window, not per pane.
     window_title: String,
@@ -769,9 +831,10 @@ impl Workspace {
             } else {
                 Startup::Done
             },
-            split_at_start: false,
+            split_at_start: None,
             opened_before_settings: bench.is_none() && !store.read(cx).loaded,
             opened_on_folder: false,
+            pane_tools: quick_tools::PaneTools::default(),
             dividers: Dividers::default(),
             title_layout: crate::explorer::TitleLayout::default(),
             held_buttons: crate::press_guard::HeldButtons::default(),
@@ -784,6 +847,7 @@ impl Workspace {
             edit: None,
             _redraw: redraw,
             last_viewport_width: crate::theme::scaled_px(1200.),
+            pane_height: crate::theme::scaled_px(700.),
             window_title: String::new(),
             shared_preview: None,
             panes_drawn: Vec::new(),

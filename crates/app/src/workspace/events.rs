@@ -305,8 +305,10 @@ impl Workspace {
             ExplorerEvent::ImportSettings(path) => {
                 self.import_settings_from_menu(path.clone(), window, cx);
             }
+            ExplorerEvent::PanePick { control } => self.on_pane_pick(source, *control, cx),
+            ExplorerEvent::PaneCopy(action) => self.copy_panes(source, action, cx),
             ExplorerEvent::FocusOtherPane => {
-                if let Some(beside) = self.beside(Spot {
+                if let Some(beside) = self.shown().next(Spot {
                     tab: tab_ix,
                     pane: pane_ix,
                 }) {
@@ -335,7 +337,7 @@ impl Workspace {
         names: &[std::sync::Arc<str>],
         cx: &mut Context<Self>,
     ) {
-        if let Some(beside) = self.beside(from) {
+        for beside in self.shown().spots().filter(|&s| s != from) {
             self.view_at(beside).update(cx, |e, cx| {
                 if e.current_path() == Some(dir) {
                     e.select_arrived(names.to_vec(), cx);

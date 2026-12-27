@@ -456,15 +456,18 @@ impl Sidebar {
         tab: &TabRow,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let mut icons = self.tab_icons(tab, cx).into_iter();
-        tab.titles
+        let mut icons = self.tab_icons(tab, cx);
+        let grid = tab.layout == crate::settings::PaneLayout::Grid;
+        tab.layout
+            .slots()
             .iter()
-            .cloned()
-            .enumerate()
-            .map(|(pane, title)| {
-                let icon = Self::tab_icon(tab, pane, icons.next().flatten());
+            .copied()
+            .filter(|&pane| pane < tab.titles.len())
+            .map(|pane| {
+                let icon = Self::tab_icon(tab, pane, icons.get_mut(pane).and_then(Option::take));
+                let title = tab.titles[pane].clone();
                 div()
-                    .id(("tab-half", ix * 2 + pane))
+                    .id(("tab-half", ix * 4 + pane))
                     .debug_selector(move || format!("tab-half-{ix}-{pane}"))
                     .flex_1()
                     .min_w_0()
@@ -479,7 +482,8 @@ impl Sidebar {
                     .rounded(theme::r_4())
                     .when(active_pane == Some(pane), |d| d.bg(theme::signal_wash()))
                     .child(icon)
-                    .child(div().min_w_0().truncate().child(title))
+                    .when(grid, |d| d.justify_center().overflow_hidden())
+                    .when(!grid, |d| d.child(div().min_w_0().truncate().child(title)))
                     .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();
                         this.tab_clicked(ix, Some(pane), e.click_count(), window, cx);

@@ -692,6 +692,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
     let tab = |path: &str| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        grid: None,
         ratio: 0.5,
         pinned: false,
         name: None,
@@ -981,8 +982,13 @@ fn item_menu_copies_to_the_other_pane_only_when_split(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\l");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\l"));
-    let copy = t!("menu.copy_to_other_pane").into_owned();
-    let mv = t!("menu.move_to_other_pane").into_owned();
+    let dest = format!(
+        "{} · {}",
+        t!("pane.right"),
+        arke_core::path::shown_name(Path::new(r"C:\r"))
+    );
+    let copy = t!("sel.copy_to", name = dest).into_owned();
+    let mv = t!("sel.move_to", name = dest).into_owned();
 
     right_click(&first, cx, Some(1));
     let labels = menu_labels(&first, cx).expect("a menu opens");
@@ -1002,7 +1008,7 @@ fn item_menu_copies_to_the_other_pane_only_when_split(cx: &mut TestAppContext) {
     });
     assert_eq!(shortcuts, [Some("Alt+C"), Some("Alt+M")]);
 
-    run_command(&left, cx, MenuCommand::CopyToPeer);
+    run_command(&left, cx, MenuCommand::CopyToPane(None));
     wait_until(cx, &right, "the copy is selected on the right", |e| {
         selected_names(e) == ["b.txt"]
     });
@@ -3548,13 +3554,22 @@ fn window_title_follows_the_active_tab(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "alpha", loaded(r"C:\alpha"));
     cx.run_until_parked();
-    assert_eq!(cx.window_title().as_deref(), Some("alpha - Arke"));
+    assert_eq!(
+        cx.window_title().as_deref(),
+        Some("alpha - Carol's Explorer")
+    );
     open_tabs(&ws, cx, &[r"C:\beta"]);
     cx.run_until_parked();
-    assert_eq!(cx.window_title().as_deref(), Some("beta - Arke"));
+    assert_eq!(
+        cx.window_title().as_deref(),
+        Some("beta - Carol's Explorer")
+    );
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.run_until_parked();
-    assert_eq!(cx.window_title().as_deref(), Some("alpha - Arke"));
+    assert_eq!(
+        cx.window_title().as_deref(),
+        Some("alpha - Carol's Explorer")
+    );
 }
 
 /// In a split tab the title follows the pane in use; a page names the window after the page.
@@ -3570,15 +3585,15 @@ fn window_title_follows_the_active_pane_and_names_pages(cx: &mut TestAppContext)
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "alpha", loaded(r"C:\alpha"));
     let title = |cx: &mut VisualTestContext| cx.window_title().unwrap_or_default();
-    let page = |key: &str| format!("{} - Arke", t!(key));
+    let page = |key: &str| format!("{} - Carol's Explorer", t!(key));
 
     let (left, right) = split_to(&ws, cx, r"C:\beta");
     right.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
     cx.run_until_parked();
-    assert_eq!(title(cx), "beta - Arke");
+    assert_eq!(title(cx), "beta - Carol's Explorer");
     left.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
     cx.run_until_parked();
-    assert_eq!(title(cx), "alpha - Arke");
+    assert_eq!(title(cx), "alpha - Carol's Explorer");
 
     ws.update_in(cx, |ws, window, cx| {
         ws.open_external(Target::RecycleBin, Vec::new(), window, cx);
@@ -3596,7 +3611,7 @@ fn window_title_follows_the_active_pane_and_names_pages(cx: &mut TestAppContext)
     // Back to the split tab.
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.run_until_parked();
-    assert_eq!(title(cx), "alpha - Arke");
+    assert_eq!(title(cx), "alpha - Carol's Explorer");
 }
 
 // --- History menus that go stale, the timeline, pinned tabs (#152) ---
@@ -4101,6 +4116,7 @@ fn a_saved_workspace_has_its_own_pinned_tabs(cx: &mut TestAppContext) {
     let tab = |path: &str, pinned: bool| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        grid: None,
         ratio: 0.5,
         pinned,
         name: None,
@@ -4416,6 +4432,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
     let tab = |path: &str, pinned: bool| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        grid: None,
         ratio: 0.5,
         pinned,
         name: None,
@@ -4707,6 +4724,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
     let tab = |path: &str, home: bool| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        grid: None,
         ratio: 0.5,
         pinned: false,
         name: None,
@@ -4768,6 +4786,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
     let tab = |path: &str, page: Option<SessionPage>| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        grid: None,
         ratio: 0.5,
         pinned: false,
         name: None,

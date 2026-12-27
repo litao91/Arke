@@ -111,7 +111,7 @@ impl Explorer {
                 }),
             )
             .w_full()
-            .map(|d| Self::search_box_presses(d, collapsed, summary, !in_path, cx))
+            .map(|d| Self::search_box_presses(d, collapsed, summary, !in_path && !self.pane_filter(), cx))
             .overflow_hidden()
             .when(collapsed, |d| {
                 d.tooltip_below(if self.query.is_empty() {
@@ -709,7 +709,7 @@ impl Explorer {
         let labels = peer
             .filter(|_| self.measured.paper_width >= peer_labels_min())
             .map_or(px(0.), |peer| {
-                let name = peer_name(peer);
+                let name = self.pane.targets.peer_name(peer);
                 [
                     t!("sel.copy_to", name = name),
                     t!("sel.move_to", name = name),
@@ -923,7 +923,7 @@ impl Explorer {
     /// The other pane's folder, when copying or moving there makes sense: split view with the other
     /// side somewhere else. Both sides on the same folder would copy items onto themselves.
     fn peer_target(&self) -> Option<&Path> {
-        let peer = self.pane.peer.as_deref()?;
+        let peer = self.pane.targets.peer()?;
         (self.current_path() != Some(peer)).then_some(peer)
     }
 
@@ -938,7 +938,10 @@ impl Explorer {
         divider: bool,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let name = peer_name(self.peer_target().filter(|_| copy || moves)?);
+        let name = self
+            .pane
+            .targets
+            .peer_name(self.peer_target().filter(|_| copy || moves)?);
         Some(
             div()
                 .flex()
@@ -1106,11 +1109,6 @@ impl Explorer {
         }
         parts
     }
-}
-
-/// The other pane's folder as Copy to/Move to name it.
-fn peer_name(peer: &Path) -> String {
-    arke_core::path::shown_name(peer)
 }
 
 /// "New folder" in the pane row: the same button with and without a selection.

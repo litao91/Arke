@@ -1,6 +1,24 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke logo"></p>
+<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Carol's Explorer"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Carol's Explorer</h1>
+
+Based on Arke. Modified 2026-12-27.
+
+A Windows file manager with up to four independently browsable panes. Switch between one pane,
+two side by side, two stacked or a four-pane grid using the title bar. Drag either divider to resize.
+
+- Run **`Carol's Explorer.exe`** on x64 Windows. The application bundles its resources and needs no installation.
+- Hold **Ctrl** while clicking files across panes. **Ctrl+C** copies the files and **Ctrl+Shift+C** copies their paths. Earlier highlights stay out.
+- Use **Alt+C** to copy to the paired pane, or right-click and choose **Copy to pane** for a named destination.
+- Open the lightning bolt for **File tools**. Right-click files for **Audit status**. **Ctrl+Shift+P** opens the command palette.
+
+[TSQDir 3.0 comparison and controls](docs/tsqdir.md) · [简体中文操作说明](docs/tsqdir.zh-CN.md) · [Build a standalone executable](docs/windows-single-binary.md)
+
+The executable uses its own profile and Windows application identifiers. Updates from Arke are disabled.
+The source retains the internal Cargo target name `arke`. See [NOTICE](NOTICE) and [LICENSE](LICENSE).
+
+<details>
+<summary>Original Arke documentation and links for the upstream release</summary>
 
 <p align="center"><b>A file explorer for Windows that never freezes.</b><br>
 GPU-rendered, written in Rust, one small exe.</p>
@@ -315,3 +333,5 @@ it is modified, and give it its own name and logo: see [NOTICE](NOTICE) and
 [TRADEMARK.md](TRADEMARK.md).
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+
+</details>

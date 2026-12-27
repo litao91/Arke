@@ -96,7 +96,7 @@ pub(super) fn dark_style(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
 
 pub(super) fn file_icons_options() -> [(FileIcons, Cow<'static, str>); 2] {
     [
-        (FileIcons::Arke, Cow::Borrowed("Arke")),
+        (FileIcons::Arke, Cow::Borrowed(arke_core::product::NAME)),
         (FileIcons::System, t!("settings.file_icons_system")),
     ]
 }
@@ -342,7 +342,7 @@ pub(super) struct BackdropThumb {
 const BACKDROP_THUMB: (f32, f32) = (160., 100.);
 /// Decoded size: twice the thumbnail, for high-DPI screens.
 const BACKDROP_THUMB_PX: u32 = 320;
-fn slider_w() -> gpui::Pixels {
+pub(super) fn slider_w() -> gpui::Pixels {
     crate::theme::scaled_px(240.)
 }
 
@@ -840,50 +840,14 @@ fn background_body(
 /// Opacity slider, 0 to 100 %. Press anywhere on it to jump there, drag to adjust; the setting
 /// (and the list behind) follows while dragging.
 fn opacity_slider(value: u8, dragging: std::rc::Rc<std::cell::Cell<bool>>) -> AnyElement {
-    let value = value.min(100);
-    let track = crate::slider::slider(
-        f32::from(value) / 100.,
-        dragging,
-        // 0 to 1 in, 0 to 100 out: the cast can't truncate.
-        std::rc::Rc::new(|fraction: f32, _: &mut Window, cx: &mut App| {
-            set_backdrop_opacity((fraction * 100.).round() as u8, cx);
-        }),
-    )
-    .w(slider_w());
-    // A tab stop of its own: Left and Right move it by 5, Page Up and Page Down by 20, Home and
-    // End to either end, as a Windows slider (#322).
-    div()
-        .id("backdrop-opacity")
-        .a11y(
-            gpui::Role::Slider,
-            t!("settings.background_opacity").into_owned(),
-        )
-        .a11y_node(move |node| {
-            node.set_numeric_value(f64::from(value));
-            node.set_min_numeric_value(0.);
-            node.set_max_numeric_value(100.);
-            node.set_numeric_value_step(5.);
-        })
-        .key_stop()
-        .rounded(theme::r_8())
-        .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
-            if event.keystroke.modifiers.modified() {
-                return;
-            }
-            let to = match event.keystroke.key.as_str() {
-                "left" | "down" => value.saturating_sub(5),
-                "right" | "up" => value.saturating_add(5).min(100),
-                "pagedown" => value.saturating_sub(20),
-                "pageup" => value.saturating_add(20).min(100),
-                "home" => 0,
-                "end" => 100,
-                _ => return,
-            };
-            cx.stop_propagation();
-            set_backdrop_opacity(to, cx);
-        })
-        .child(track)
-        .into_any_element()
+    super::surfaces::Range {
+        id: "backdrop-opacity",
+        label: t!("settings.background_opacity"),
+        min: 0,
+        max: 100,
+        step: 5,
+    }
+    .slider(value, dragging, set_backdrop_opacity)
 }
 
 fn set_backdrop_opacity(value: u8, cx: &mut App) {

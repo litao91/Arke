@@ -207,6 +207,17 @@ impl TextDoc {
         }
     }
 
+    /// Already decoded lines for a table preview. A cut-off last line isn't a full record.
+    pub(super) fn table_lines(&self) -> (impl Iterator<Item = &str>, bool) {
+        (
+            self.head
+                .iter()
+                .take(self.head_whole)
+                .map(|line| line.text.as_ref()),
+            self.head_whole < self.head.len(),
+        )
+    }
+
     /// Tests: the head's text, lines joined with `\n`.
     #[cfg(test)]
     pub(crate) fn head_text(&self) -> String {

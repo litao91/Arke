@@ -431,13 +431,16 @@ impl Explorer {
     pub(crate) fn render_title_row(
         &mut self,
         title: &TitleLayout,
+        switcher: Option<AnyElement>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let state = self.search_box_state(window, cx);
         let content = self.search_content_width(window, cx);
         let width = self.search_box_width(state, content, title, window);
-        self.sync_search_placeholder(width, window, cx);
+        if !self.pane_filter() {
+            self.sync_search_placeholder(width, window, cx);
+        }
         // Centered on the row, kept between the buttons on either side.
         let row = title.row.get();
         let middle = title.middle.get();
@@ -467,11 +470,14 @@ impl Explorer {
                 .h_full()
                 .items_center()
                 .child(measure(&title.middle))
-                .child(match lead {
-                    Some(lead) => Self::title_drag("search-lead", cx).w(lead),
-                    None => Self::title_drag("search-lead", cx).flex_1(),
+                .when(!self.pane_filter(), |middle| {
+                    middle
+                        .child(match lead {
+                            Some(lead) => Self::title_drag("search-lead", cx).w(lead),
+                            None => Self::title_drag("search-lead", cx).flex_1(),
+                        })
+                        .child(self.render_search(state, width, window, cx))
                 })
-                .child(self.render_search(state, width, window, cx))
                 .child(Self::title_drag("search-trail", cx).flex_1())
                 .into_any_element(),
         );
@@ -492,7 +498,8 @@ impl Explorer {
             .items_center()
             .h(theme::h_bar())
             .child(measure(&title.row))
-            .children(Self::title_drag_bands(caption_w, cx));
+            .children(Self::title_drag_bands(caption_w, cx))
+            .children(switcher);
         for (i, control) in controls.into_iter().enumerate() {
             if i > 0 {
                 bar = bar.child(Self::title_drag(("title-gap", i), cx).w(theme::s_2()));
@@ -780,7 +787,7 @@ impl Explorer {
     /// other keys that search put it there) or holds a query; not while the path is being typed.
     /// Left with nothing in it, it goes back to the path.
     fn path_shows_search(&self, window: &Window, cx: &gpui::App) -> bool {
-        if !self.display.search_in_path || self.path_bar.editing {
+        if !self.display.search_in_path || self.path_bar.editing || self.pane_filter() {
             return false;
         }
         let in_use = self.search_box_state(window, cx) == SearchBox::Typing

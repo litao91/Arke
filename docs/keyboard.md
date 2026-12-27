@@ -1,6 +1,6 @@
 # Keyboard guide
 
-Everything in Arke can be reached from the keyboard. This page lists the default keys, grouped by
+This guide covers the keyboard controls in Carol's Explorer. This page lists the default keys, grouped by
 the part of the window you are in. It is written to be read with a screen reader.
 
 - Every shortcut below can be changed in **Settings › Keyboard shortcuts**. The page also lets you
@@ -15,12 +15,11 @@ the part of the window you are in. It is written to be read with a screen reader
 
 ## Screen readers
 
-Arke exposes its window through Windows UI Automation, which is what Narrator and NVDA use (JAWS
-reads the same interface). So far it has been checked with UI Automation tools only; nobody has
-used it with a screen reader day to day yet. If you try it, please tell us what works and what
-does not (see the end of this page).
+Carol's Explorer exposes its window through Windows UI Automation. Narrator, NVDA and JAWS
+read this interface. Testing has covered UI Automation tools. Feedback from daily screen reader
+use is welcome (see the end of this page).
 
-Arke's default shortcuts do not use Insert or Caps Lock, the modifier keys of NVDA and JAWS.
+The default shortcuts leave Insert and Caps Lock free for NVDA and JAWS.
 
 ## Moving between areas
 
@@ -57,7 +56,7 @@ Opening and navigating:
 | Keys | Action |
 | --- | --- |
 | Enter | Open the item (a folder opens in the same tab) |
-| Ctrl+Enter | Open the folder, or the archive Arke opens as one, in a new tab (several selected: each in its own, up to 8) |
+| Ctrl+Enter | Open each selected folder or browsable archive in its own tab, up to eight at a time |
 | Shift+Enter | Open file location (from search results, go to the folder that holds the item) |
 | Alt+Enter | Properties |
 | Backspace or Alt+Up | Go up to the parent folder |
@@ -80,7 +79,7 @@ Changing files:
 | Delete, Ctrl+D | Move to the Recycle Bin |
 | Shift+Delete | Delete permanently |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
-| Ctrl+Shift+C | Copy the path |
+| Ctrl+Shift+C | Copy paths for the selected items, including Ctrl-click selections across panes |
 | Ctrl+Shift+N | New folder |
 | Ctrl+Z | Undo the last file operation |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
@@ -100,7 +99,7 @@ keyboard starts on the confirm button:
 The question about items that don't fit the Recycle Bin starts on Cancel instead, and Y does nothing
 there.
 
-When a copy or move meets names that are already taken, Arke lists them in one dialog. The
+When a copy or move encounters name conflicts, Carol's Explorer lists them in one dialog. The
 keyboard starts on Continue:
 
 | Keys | Action |
@@ -121,7 +120,8 @@ keyboard starts on Continue:
 | Ctrl+Shift+1, 2, 3, 4 | Icons: extra large, large, medium, small |
 | Ctrl+Shift+5 | List view |
 | Ctrl+Shift+9 | Photos: the photo wall |
-| Ctrl+= , Ctrl+- , Ctrl+0 | Zoom the list in, out, reset |
+| Ctrl+= , Ctrl+- , Ctrl+0 | Enlarge, shrink or reset the focused file list. In Quick Look, zoom the preview. |
+| Ctrl+Shift+wheel , Ctrl+Shift+= , Ctrl+Shift+- , Ctrl+Shift+0 | Enlarge, shrink or reset the whole interface. On Windows, Ctrl+Shift with either numeric keypad sign also works. These restore each list to 100%. |
 
 On the photo wall, Up and Down move within a column of pictures, Left and Right to the previous
 and next item in the folder's order, Page Up and Page Down a screen within the column, and
@@ -263,8 +263,8 @@ the keyboard on its first button: Retry, or Sign in.
 | Ctrl+1 … Ctrl+8 | Tab 1 to 8 |
 | Ctrl+9 | Last tab |
 
-"New tab here", "Workspaces", "Welcome page", "Quit Arke" and "Turn “Open folders in Arke” on or off" have
-no key by default; use the command palette.
+Use the command palette for "New tab here", "Workspaces", "Welcome page", "Quit Carol's Explorer"
+and "Turn “Open folders in Carol's Explorer” on or off". These commands have no default key.
 
 ## Path bar
 
@@ -288,7 +288,7 @@ opens the path in the same tab, and Esc goes back to Home.
 | Ctrl+F | Filter or search this folder |
 | Ctrl+Shift+F | Search this folder and its subfolders |
 | Ctrl+K | Search this PC |
-| (none by default) | Bring Arke forward from any program, with the cursor in Search this PC: set it in Settings › Keyboard shortcuts (needs Ctrl, Alt or Win in the key) |
+| (none by default) | Bring Carol's Explorer forward with the cursor in Search this PC. Set a key with Ctrl, Alt or Win in Settings › Keyboard shortcuts. |
 | Alt+S | Switch search mode |
 | Down | From the box, move into the results |
 | Backspace | At the start of the box, remove the last filter token (type, size, date) |
@@ -336,13 +336,17 @@ The menus of a tab, a sidebar row, the Back and Forward history and the cards on
 
 | Keys | Action |
 | --- | --- |
-| Tab · Shift+Tab | The other pane's file list is the next stop after this one's: Tab goes to it from the left pane, Shift+Tab from the right |
-| Alt+C | Copy the selection to the other pane |
-| Alt+M | Move the selection to the other pane |
+| Tab · Shift+Tab | Next or previous file list or focus stop |
+| Alt+1 … Alt+4 | Focus a visible pane by slot. The stacked layout uses 1 and 3. |
+| Ctrl+Shift+R | Refresh all visible panes |
+| Alt+C | Copy to the paired pane in the same row, or the other visible pane in a stacked layout |
+| Alt+M | Move from the active pane to the paired pane |
 | Ctrl+Shift+S | Synchronized browsing |
 | Ctrl+Shift+D | Compare folders |
 
-Open a folder in a split from Go to folder with Shift+Enter.
+Open a folder in a split from Go to folder with Shift+Enter. Choose **Single pane**, **Two panes side by side**, **Two panes stacked** or **Four panes in a grid** in the title bar or command palette. In a grid, compare and synchronized browsing use the top row.
+
+Hold **Ctrl** and click items in different panes to start a fresh selection. Earlier highlights are excluded. Release Ctrl and press **Ctrl+C** to copy the files or **Ctrl+Shift+C** to copy their paths. Use **Shift+F10** and **Copy to pane** to choose a destination by position and folder. **Alt+C** and **Alt+M** use the paired pane. Move, cut and delete are confined to the active pane. See the [pane guide](tsqdir.md).
 
 ## Settings
 
@@ -386,6 +390,6 @@ Esc cancels.
 
 ## Reporting a problem
 
-If something cannot be reached or is not announced, open an
-[issue](https://github.com/Koimsurai/Arke/issues) and say which screen reader and which version you
-use, what you pressed and what you expected.
+If a control is unreachable or a screen reader skips it, report the app and screen reader versions,
+the keys you pressed and what you expected. For an issue you can also reproduce in the original
+Arke release, see the [upstream issue tracker](https://github.com/Koimsurai/Arke/issues).

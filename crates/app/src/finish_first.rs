@@ -65,7 +65,7 @@ fn show(event: AppEvent, services: &Services, cx: &mut App) {
     }
     let open = last_window(cx);
     if open.is_none() && waiting_for(cx).is_some_and(|reason| reason != QuitReason::User) {
-        log::warn!("an operation failed while Arke was asked to quit");
+        log::warn!("an operation failed while quitting");
         return;
     }
     let window = open.or_else(|| {

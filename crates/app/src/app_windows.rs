@@ -327,7 +327,7 @@ pub(crate) fn open_explorer_window(
             store.loaded,
         )
     };
-    let split = bench.is_none() && last_window_split(cx);
+    let split = bench.is_none().then(|| last_window_split(cx)).flatten();
     // In single window mode the session comes back as usual, and what was asked for opens as a tab
     // of its front window.
     let (asked, as_tab) = match asked {
@@ -366,8 +366,8 @@ pub(crate) fn open_explorer_window(
             if wait_for_session {
                 workspace.restore_session_when_read();
             }
-            if split {
-                workspace.start_split(window, cx);
+            if let Some(split) = split {
+                workspace.start_split(split, window, cx);
             }
         });
         if !sessions.is_empty() {
@@ -424,8 +424,8 @@ pub(crate) fn open_explorer_window(
         });
     }
     // A window of the last session has the sides it was left with.
-    if split && sessions.is_empty() {
-        let _ = handle.update(cx, Workspace::start_split);
+    if let Some(split) = split.filter(|_| sessions.is_empty()) {
+        let _ = handle.update(cx, |ws, window, cx| ws.start_split(split, window, cx));
     }
     if let Some(asked) = as_tab {
         let _ = handle.update(cx, |workspace, window, cx| {
@@ -438,14 +438,16 @@ pub(crate) fn open_explorer_window(
     Some(handle)
 }
 
-/// Whether the window used last shows two folders beside each other: the next one opens so too
-/// (#1090). With none open, as the last session left it.
-fn last_window_split(cx: &mut App) -> bool {
+/// Match the previous window's visible split (#1090), or the last session if none is open.
+fn last_window_split(cx: &mut App) -> Option<settings::StartSplit> {
     if let Some(last) = last_window(cx) {
-        return last.read(cx).is_ok_and(Workspace::shows_two);
+        return last.read(cx).ok().and_then(Workspace::split_for_new_window);
     }
     let store = settings::SettingsStore::global(cx).read(cx);
-    store.loaded && store.state.get().last_window_split()
+    if !store.loaded {
+        return None;
+    }
+    store.state.get().last_window_split()
 }
 
 /// A window of its own for a saved workspace, beside the one in use.
@@ -571,7 +573,7 @@ fn open_workspace_window(
             // The title bar is drawn by us (the frame's top bar); the system keeps only the border
             // and snap layouts.
             titlebar: Some(TitlebarOptions {
-                title: Some("Arke".into()),
+                title: Some(arke_core::product::NAME.into()),
                 appears_transparent: true,
                 ..Default::default()
             }),

@@ -35,6 +35,7 @@ use crate::explorer::tagging::{OnPick, Pick, color_row};
 use crate::explorer::view::tag_marks::tag_mark;
 use crate::settings::SettingsStore;
 use crate::tags::TagStore;
+use crate::tags::audit;
 use crate::text_input::{self, InputEvent, TextInput};
 use crate::theme;
 
@@ -149,6 +150,47 @@ pub(super) fn tags_submenu(children: Vec<MenuEntry>, enabled: bool) -> MenuEntry
     }
 }
 
+/// Show the user's chosen name and color after a status has been customized. Reading a
+/// menu never creates a tag. The group follows Tags when the menu is rearranged.
+fn audit_menu(selection: &TagMenu, cx: &App) -> MenuEntry {
+    let store = SettingsStore::try_global(cx);
+    let known = store
+        .as_ref()
+        .map_or_default(|store| store.read(cx).settings.tags.as_slice());
+    let mut children = Vec::with_capacity(8);
+    for status in audit::STATUSES {
+        let tag = known.iter().find(|tag| tag.audit == Some(status));
+        let (name, color) = tag.map_or_else(
+            || audit::preset(status),
+            |tag| (tag.name.clone(), tag.color),
+        );
+        let command = MenuCommand::AuditStatus(Some(status));
+        children.push(MenuEntry::Item(MenuItem {
+            checked: tag.is_some_and(|tag| selection.has.contains(&tag.id)),
+            tag: Some(color),
+            ..text_row(name.into(), None, command, true)
+        }));
+    }
+    children.push(MenuEntry::Separator);
+    children.push(item(
+        t!("audit.clear"),
+        None,
+        MenuCommand::AuditStatus(None),
+    ));
+    MenuEntry::Submenu {
+        label: t!("audit.status").into_owned().into(),
+        access: None,
+        enabled: true,
+        icon: None,
+        glyph: Some(Icon::Tag),
+        children,
+        shell: false,
+        lazy: None,
+        key: None,
+        pin: None,
+    }
+}
+
 /// Puts the submenu for `targets` into `entries`, above the shelf's row ("Add to shelf"); what it
 /// needs to know of them is returned, for the menu to keep. Nothing with tags turned off.
 pub(super) fn add_tags_row(
@@ -166,7 +208,11 @@ pub(super) fn add_tags_row(
         matches!(entry, MenuEntry::Item(item)
             if matches!(item.command, MenuCommand::AddToShelf | MenuCommand::TakeOffShelf))
     });
-    entries.insert(shelf.unwrap_or(entries.len()), row);
+    let at = shelf.unwrap_or(entries.len());
+    entries.insert(at, row);
+    if crate::tags::can_tag(first) {
+        entries.insert(at + 1, audit_menu(&tags, cx));
+    }
     tags
 }
 

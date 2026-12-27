@@ -391,6 +391,8 @@ pub(super) struct TabRow {
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     pub(super) pinned: bool,
+    /// Visible slots of the tab. The other slots still own their explorers.
+    pub(super) layout: crate::settings::PaneLayout,
     /// The side of a split tab that has the keyboard.
     pub(super) active_pane: usize,
     /// The full path of its folders, on hover (`Workspace::tip_of`).
@@ -404,9 +406,8 @@ pub(super) struct TabRow {
 }
 
 impl TabRow {
-    /// Two panes side by side.
-    pub(super) const fn is_split(&self) -> bool {
-        self.titles.len() > 1
+    pub(super) fn is_split(&self) -> bool {
+        self.layout != crate::settings::PaneLayout::Single
     }
 
     /// What the folder of pane `pane` is drawn as: a folder, an archive opened as one, with the
@@ -426,8 +427,10 @@ impl TabRow {
     /// The tab's whole name, as the drag card and the "All tabs" list give it: each side of a
     /// split tab, joined as `a | b`.
     pub(super) fn full_title(&self) -> SharedString {
-        self.titles
+        self.layout
+            .slots()
             .iter()
+            .filter_map(|&slot| self.titles.get(slot))
             .map(SharedString::as_ref)
             .collect::<Vec<_>>()
             .join(" | ")
@@ -1165,7 +1168,9 @@ impl Workspace {
             .panes
             .iter()
             .zip(pages)
-            .filter_map(|(p, page)| match page {
+            .enumerate()
+            .filter(|(i, _)| tab.layout().slots().contains(i))
+            .filter_map(|(_, (p, page))| match page {
                 Some((title, _)) => Some(title.clone()),
                 None => p
                     .view
@@ -1251,6 +1256,7 @@ impl Workspace {
                     .collect(),
                 titles,
                 pinned: tab.pinned,
+                layout: tab.layout(),
                 active_pane: tab.active_pane,
                 flash: self.tab_flash(ix),
                 drop_folder: self.tab_drop_folder(ix, cx),
@@ -1466,6 +1472,11 @@ mod tab_row_tests {
             folders: Vec::new(),
             page: None,
             pinned,
+            layout: if titles.len() > 1 {
+                crate::settings::PaneLayout::Columns
+            } else {
+                crate::settings::PaneLayout::Single
+            },
             active_pane: 0,
             tip: tip.map(str::to_owned),
             flash: None,

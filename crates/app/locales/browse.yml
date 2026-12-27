@@ -7103,23 +7103,23 @@ preview.zoom_tip:
   sk: Prepnúť medzi prispôsobením a skutočnou veľkosťou (približuje aj koliesko myši)
   cs: Přepnout mezi přizpůsobením a skutečnou velikostí (zvětšovat lze i kolečkem)
 preview.doc_zoom_tip:
-  en: Back to 100% (Ctrl+wheel or Ctrl+= and Ctrl+- zoom)
-  zh-TW: 回到 100%（以 Ctrl+滾輪或 Ctrl+= 與 Ctrl+- 縮放）
-  zh-CN: 回到 100%（以 Ctrl+滚轮或 Ctrl+= 与 Ctrl+- 缩放）
-  de: Zurück zu 100 % (Strg+Mausrad oder Strg+= und Strg+- zoomen)
-  es: Volver al 100% (Ctrl+rueda o Ctrl+= y Ctrl+- para el zoom)
-  pt-BR: Voltar a 100% (Ctrl+roda ou Ctrl+= e Ctrl+- dão zoom)
-  ja: 100% に戻す (Ctrl+ホイール、または Ctrl+= と Ctrl+- でズーム)
-  ru: "Вернуться к 100% (Ctrl+колесо или Ctrl+= и Ctrl+- масштабируют)"
-  fr: "Retour à 100 % (Ctrl+molette ou Ctrl+= et Ctrl+- pour zoomer)"
-  ko: "100%로 되돌리기(Ctrl+휠 또는 Ctrl+=, Ctrl+-로 확대/축소)"
-  th: "กลับไปที่ 100% (Ctrl+ล้อเมาส์ หรือ Ctrl+= และ Ctrl+- เพื่อซูม)"
-  vi: Quay về 100% (Ctrl+con lăn hoặc Ctrl+= và Ctrl+- để phóng to thu nhỏ)
-  it: Torna al 100% (Ctrl+rotellina o Ctrl+= e Ctrl+- per lo zoom)
-  pl: Wróć do 100% (Ctrl+kółko lub Ctrl+= i Ctrl+- powiększają)
-  uk: "Повернути 100% (масштабування: Ctrl+коліщатко або Ctrl+= і Ctrl+-)"
-  sk: Späť na 100 % (približuje Ctrl+koliesko alebo Ctrl+= a Ctrl+-)
-  cs: Zpět na 100 % (Ctrl+kolečko nebo Ctrl+= a Ctrl+- mění zvětšení)
+  en: Back to 100% (zoom with Ctrl+wheel%{keys})
+  zh-TW: 回到 100%（以 Ctrl+滾輪%{keys} 縮放）
+  zh-CN: 回到 100%（用 Ctrl+滚轮%{keys} 缩放）
+  de: Zurück zu 100 % (Zoom mit Strg+Mausrad%{keys})
+  es: Volver al 100% (zoom con Ctrl+rueda%{keys})
+  pt-BR: Voltar a 100% (zoom com Ctrl+roda%{keys})
+  ja: 100% に戻す (Ctrl+ホイール%{keys} でズーム)
+  ru: "Вернуться к 100% (масштабирование с помощью Ctrl+колеса%{keys})"
+  fr: "Retour à 100 % (zoom avec Ctrl+molette%{keys})"
+  ko: "100%로 되돌리기(Ctrl+휠%{keys}로 확대/축소)"
+  th: "กลับไปที่ 100% (ซูมด้วย Ctrl+ล้อเมาส์%{keys})"
+  vi: Quay về 100% (dùng Ctrl+con lăn%{keys} để phóng to hoặc thu nhỏ)
+  it: Torna al 100% (zoom con Ctrl+rotellina%{keys})
+  pl: Wróć do 100% (powiększanie za pomocą Ctrl+kółka%{keys})
+  uk: "Повернути 100% (масштабування за допомогою Ctrl+коліщатка%{keys})"
+  sk: Späť na 100 % (priblíženie pomocou Ctrl+kolieska%{keys})
+  cs: Zpět na 100 % (přiblížení pomocí Ctrl+kolečka%{keys})
 preview.pages_n_one:
   en: "1 page"
   zh-TW: "%{count} 頁"

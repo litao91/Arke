@@ -199,7 +199,7 @@ impl Workspace {
         };
         pair.synced = !pair.synced;
         // Start from where both panes are now.
-        for spot in self.shown().spots() {
+        for spot in self.shown().spots().take(2) {
             let pane = &mut self.tabs[spot.tab].panes[spot.pane];
             pane.last = pane.view.read(cx).current_path().map(Path::to_path_buf);
         }
@@ -240,7 +240,7 @@ impl Workspace {
             tab: tab_ix,
             pane: pane_ix,
         };
-        let Some(beside) = self.beside(spot) else {
+        let Some(beside) = self.main_peer(spot) else {
             return;
         };
         let pinned = [spot, beside].iter().any(|s| self.tabs[s.tab].pinned);
@@ -307,7 +307,7 @@ impl Workspace {
         if self.pair().is_none_or(|pair| pair.compare.is_none()) {
             return;
         }
-        for spot in self.shown().spots() {
+        for spot in self.shown().spots().take(2) {
             self.view_at(spot).update(cx, Explorer::select_compared);
         }
     }

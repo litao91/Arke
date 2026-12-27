@@ -371,7 +371,7 @@ struct Report {
 }
 
 fn header(version: &str) -> String {
-    format!("Arke {version} index benchmark\n")
+    format!("{} {version} index benchmark\n", arke_core::product::NAME)
 }
 
 impl Report {
@@ -507,7 +507,7 @@ mod tests {
         };
         assert_eq!(
             format!("{}{}", header("0.1.0"), report.body()),
-            "Arke 0.1.0 index benchmark\n\
+            "Carol's Explorer 0.1.0 index benchmark\n\
              \x20 C:\\  NTFS master file table (search service)\n\
              \x20 D:\\  directory walk (not NTFS, or the search service didn't answer)\n\
              \x20 items      3,992,215\n\

@@ -67,7 +67,7 @@ fn active_outline() -> impl IntoElement {
         .inset_0()
         .rounded(theme::r_paper())
         .border_1()
-        .border_color(theme::signal_line())
+        .border_color(theme::active_pane_edge())
 }
 
 /// Split view: a faint wash of the accent over the active pane's paper, drawn under everything
@@ -247,7 +247,8 @@ impl Explorer {
         let window_w = window.viewport_size().width;
         // A split tab's shared preview takes its room first; the panes share the rest.
         self.measured.paper_width =
-            (window_w - theme::sidebar_width() - self.pane.reserve) * self.pane.share;
+            (window_w - theme::sidebar_width() - self.pane.tools_width - self.pane.reserve)
+                * self.pane.share;
         self.measured.bar_width = self.measured.paper_width
             + if self.pane.trailing {
                 self.pane.reserve

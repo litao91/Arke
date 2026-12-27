@@ -51,11 +51,15 @@ impl Explorer {
         // This press decides what the menu is for; a pending point-to-select must not (#935).
         self.press.hover_pick = None;
         if self.search.mode {
+            if !self.hit_ix_selected(ix) {
+                self.begin_pane_pick(false, cx);
+            }
             self.search_right_press(ix);
         } else if let Some(view) = self.view()
             && let Some(entry) = view.get(ix)
         {
             if !self.selection.contains(&entry.name) {
+                self.begin_pane_pick(false, cx);
                 self.selection.select_only(&view, ix);
             }
             self.cursor = Some(ix);
@@ -78,6 +82,7 @@ impl Explorer {
         if self.renaming.is_some() || self.stop_sticking(cx) || self.model.is_none() {
             return;
         }
+        self.begin_pane_pick(false, cx);
         self.press.hover_pick = None;
         if !self.search.mode {
             self.selection.clear();
@@ -149,7 +154,7 @@ impl Explorer {
         )
     }
 
-    pub(in crate::explorer) fn menu_targets(&self) -> Vec<(PathBuf, bool)> {
+    pub(crate) fn menu_targets(&self) -> Vec<(PathBuf, bool)> {
         if self.search.mode {
             return self.selected_hit_items();
         }
@@ -159,8 +164,7 @@ impl Explorer {
         let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
             return Vec::new();
         };
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
+        self.selected_entries_in(&view)
             .map(|e| (model.path.join(&*e.name), e.is_dir_like()))
             .collect()
     }
@@ -192,6 +196,7 @@ impl Explorer {
         let (mut menu, early_events) = match self.context_menu.early.take() {
             Some(early)
                 if early.menu.targets == targets
+                    && early.menu.panes == self.pane.targets
                     && early.menu.extended == extended
                     && early.made.elapsed() < EARLY_MENU_FOR =>
             {
@@ -371,6 +376,7 @@ impl Explorer {
             add_rows(&mut entries, self.dual_toggle_items());
         }
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
+        menu.panes = self.pane.targets.clone();
         menu.timeline.made = asked;
         menu.mark("Arke's rows built");
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
@@ -945,29 +951,7 @@ impl Explorer {
                 C::MoveToNewFolder,
             ));
         }
-        // Split view: Alt+C / Alt+M are hard to find from the keyboard alone.
-        if self.pane.peer.is_some() {
-            entries.push(MenuEntry::Separator);
-            entries.push(item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer));
-            entries.push(item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer));
-        }
-        // An archive's contents, or a new one, straight into the other pane's folder (#1501).
-        if self.peer_on_disk().is_some() {
-            if targets.iter().all(|(path, dir)| !dir && is_archive(path)) {
-                entries.push(item(
-                    t!("menu.extract_to_other_pane"),
-                    None,
-                    C::ExtractToPeer,
-                ));
-            }
-            if !self.search.mode {
-                entries.push(item(
-                    t!("menu.compress_to_other_pane"),
-                    None,
-                    C::CompressToPeer,
-                ));
-            }
-        }
+        self.add_pane_transfers(&mut entries, targets);
         entries.push(MenuEntry::Separator);
         if all_folders {
             entries.push(item(
@@ -977,7 +961,7 @@ impl Explorer {
             ));
         }
         if single && *is_dir {
-            entries.push(item(t!("menu.open_in_split"), None, C::OpenInSplit));
+            entries.push(item(self.pane.targets.open_label(), None, C::OpenInSplit));
         }
         // Into this folder, when the clipboard has something to paste (a format check only). It
         // has no key of its own on the right: Ctrl+V pastes into the folder shown (#1087).
@@ -1358,7 +1342,9 @@ const fn command_pref(command: MenuCommand) -> Option<&'static str> {
         C::OpenTerminal => Some("terminal"),
         C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("extract"),
         C::Compress => Some("archive"),
-        C::CopyToPeer | C::MoveToPeer | C::ExtractToPeer | C::CompressToPeer => Some("panes"),
+        C::CopyToPane(_) | C::MoveToPane(_) | C::ExtractToPane(_) | C::CompressToPane(_) => {
+            Some("panes")
+        }
         C::GoToLinkTarget
         | C::OpenFileLocation
         | C::OpenHitLocation
@@ -1498,8 +1484,8 @@ const fn local_only(command: &MenuCommand) -> bool {
             | C::Compress
             | C::ExtractToFolder
             | C::ExtractHere
-            | C::ExtractToPeer
-            | C::CompressToPeer
+            | C::ExtractToPane(_)
+            | C::CompressToPane(_)
             | C::SetBackground
             | C::ImportSettings
             | C::RevealInExplorer
@@ -1545,7 +1531,7 @@ const fn takes_away(command: &MenuCommand) -> bool {
     use MenuCommand as C;
     matches!(
         command,
-        C::Cut | C::Delete | C::DeleteForever | C::MoveToNewFolder | C::MoveToPeer
+        C::Cut | C::Delete | C::DeleteForever | C::MoveToNewFolder | C::MoveToPane(_)
     )
 }
 
@@ -1580,7 +1566,7 @@ const fn not_in_archive(command: &MenuCommand) -> bool {
     // copy on the disk.
     let there = matches!(
         command,
-        C::Properties | C::Compress | C::CompressToPeer | C::ChooseApp
+        C::Properties | C::Compress | C::CompressToPane(_) | C::ChooseApp
     );
     (local_only(command) && !there) || matches!(command, C::GoToLinkTarget)
 }
@@ -1602,7 +1588,7 @@ const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
                 | C::NewFolderIn
                 | C::NewFileIn
                 | C::MoveToNewFolder
-                | C::MoveToPeer
+                | C::MoveToPane(_)
         )
 }
 
@@ -1836,7 +1822,7 @@ pub(super) fn more_options() -> MenuEntry {
 /// `report.zip`).
 /// A file name inside a menu label: a long one keeps its start and end (the extension) around an
 /// ellipsis, so the menu keeps its usual width (#87).
-fn menu_name(name: &str) -> String {
+pub(super) fn menu_name(name: &str) -> String {
     use unicode_segmentation::UnicodeSegmentation as _;
     const MAX: usize = 28;
     const HEAD: usize = 14;

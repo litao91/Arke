@@ -1457,9 +1457,8 @@ impl Render for WhatsNewPage {
     }
 }
 
-/// The page's last line: if Arke is useful, a star on GitHub helps other people find it. Small
-/// and muted, since the page opens after every update; "GitHub" is drawn as a link and the whole
-/// line opens the repository. Nothing is recorded and nothing depends on it.
+/// The final line links to the original project's repository. Give keyboard and
+/// screen reader users the same localized description as the visible link.
 fn star_line() -> AnyElement {
     const NAME: &str = "GitHub";
     let text = t!("whats_new.star").into_owned();

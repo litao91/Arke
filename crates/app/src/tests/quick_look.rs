@@ -46,6 +46,39 @@ fn long_text(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestConte
     (view, cx)
 }
 
+#[gpui::test]
+fn csv_table_is_built_only_on_request_and_toggles_back_to_text(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let csv = b"ID,Name\r\n007,\"Smith, Pat\"\r\n";
+    fs.insert_dir("Data", vec![file("items.csv", csv.len() as u64)]);
+    fs.set_content(Path::new("Data").join("items.csv"), csv.to_vec());
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), "Data");
+    wait_until(cx, &view, "load", loaded("Data"));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    cx.simulate_keystrokes("down space");
+    wait_until_app(cx, &view, "CSV preview", previewed);
+    cx.run_until_parked();
+    for (step, enabled) in [false, true, false].into_iter().enumerate() {
+        if step > 0 {
+            let toggle = cx.debug_bounds("ql-table").unwrap();
+            cx.simulate_click(toggle.center(), Modifiers::none());
+            cx.run_until_parked();
+        }
+        view.update(cx, |v, cx| {
+            let preview = v.preview.read(cx).shown().unwrap();
+            let PreviewBody::Text { table, .. } = &preview.body else {
+                panic!("CSV did not load as text")
+            };
+            assert_eq!(table.is_some(), enabled);
+            if let Some(grid) = table {
+                let rows = &grid.book.sheet.rows;
+                assert_eq!(rows[1][0].text, "007");
+                assert_eq!(rows[1][1].text, "Smith, Pat");
+            }
+        });
+    }
+}
+
 /// The pointer's shape once it is moved to `at` in the test's one window.
 pub(super) fn cursor_at(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) -> String {
     cx.simulate_mouse_move(at, None, Modifiers::none());

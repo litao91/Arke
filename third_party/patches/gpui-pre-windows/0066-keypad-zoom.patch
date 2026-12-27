@@ -1,0 +1,29 @@
+Arke: keep Ctrl+numpad plus separate from Ctrl+Shift+= on Windows.
+
+diff --git a/src/events.rs b/src/events.rs
+index 9c8f7690964480d755ad11a3b683bbaaced2179e..37ce2465405b7bb7f72d89d84e4afcd318314bf3 100644
+--- a/src/events.rs
++++ b/src/events.rs
+@@ -2620,10 +2620,18 @@ fn parse_normal_key(
+ ) -> Option<(Keystroke, bool)> {
+     let (key_char, prefer_character_input) = process_key(vkey, lparam.hiword());
+
+-    let key = parse_immutable(vkey).or_else(|| {
+-        let scan_code = lparam.hiword() & 0xFF;
+-        get_keystroke_key(vkey, scan_code as u32, &mut modifiers)
+-    })?;
++    // Arke: Ctrl+numpad plus fits columns, while Ctrl+Shift+= zooms.
++    // Both produce Ctrl and "+" on US keyboards. Keep text input intact.
++    let key = match vkey {
++        VK_ADD if modifiers.control && !modifiers.alt => "numpadadd".to_string(),
++        VK_SUBTRACT if modifiers.control && modifiers.shift && !modifiers.alt => {
++            "numpadsubtract".to_string()
++        }
++        _ => parse_immutable(vkey).or_else(|| {
++            let scan_code = lparam.hiword() & 0xFF;
++            get_keystroke_key(vkey, scan_code as u32, &mut modifiers)
++        })?,
++    };
+
+     Some((
+         Keystroke {

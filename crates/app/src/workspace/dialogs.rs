@@ -26,6 +26,7 @@ use crate::settings::SettingsStore;
 /// them through [`Dialogs::net`] and [`Dialogs::archive_password`].
 #[derive(Default)]
 pub(super) struct Dialogs {
+    tools: Option<FileToolSlot>,
     /// Network login/connect dialog.
     net: Option<NetDialogSlot>,
     /// An archive's password, asked when extracting it (#346).
@@ -351,5 +352,118 @@ impl Workspace {
     #[cfg(test)]
     pub(crate) fn net_dialog_for_test(&self) -> Option<Entity<NetDialog>> {
         self.dialogs.net.as_ref().map(|slot| slot.dialog.clone())
+    }
+}
+
+struct FileToolSlot {
+    dialog: Entity<crate::file_tools::FileToolDialog>,
+    source: Entity<Explorer>,
+    _events: Subscription,
+}
+
+impl Dialogs {
+    pub(super) fn tools(&self) -> Option<Entity<crate::file_tools::FileToolDialog>> {
+        self.tools.as_ref().map(|slot| slot.dialog.clone())
+    }
+}
+
+impl Workspace {
+    pub(super) fn open_file_tool(
+        &mut self,
+        tool: crate::file_tools::Tool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::file_tools::{FileToolDialog, Tool};
+        use gpui::{ClipboardItem, Focusable as _};
+
+        if let Some(dialog) = self.dialogs.tools() {
+            window.focus(&dialog.focus_handle(cx), cx);
+            return;
+        }
+        if self.page_shown() && !self.home_open() {
+            return;
+        }
+        let source = self.active_view().clone();
+        let view = source.read(cx);
+        let folder = view.current_path().map_or_else(PathBuf::new, PathBuf::from);
+        let selected = view.menu_targets();
+        if tool == Tool::Names && !selected.is_empty() {
+            let names = selected
+                .iter()
+                .filter_map(|(p, _)| p.file_name())
+                .map(|s| s.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("\r\n");
+            cx.write_to_clipboard(ClipboardItem::new_string(names));
+            return;
+        }
+        let visible = self.shown();
+        let path = |i| {
+            self.view_at(visible.get(i)?)
+                .read(cx)
+                .current_path()
+                .map(PathBuf::from)
+        };
+        let pair = path(0).zip(path(1)).map(|(a, b)| [a, b]);
+        let shell = Arc::clone(&self.services.shell);
+        let dialog =
+            cx.new(|cx| FileToolDialog::new(tool, shell, folder, selected, pair, window, cx));
+        let events = cx.subscribe_in(&dialog, window, Self::on_file_tool);
+        self.dialogs.tools = Some(FileToolSlot {
+            dialog,
+            source,
+            _events: events,
+        });
+        cx.notify();
+    }
+
+    fn on_file_tool(
+        &mut self,
+        dialog: &Entity<crate::file_tools::FileToolDialog>,
+        event: &crate::file_tools::ToolEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::explorer::UndoHistory;
+        use crate::file_tools::ToolEvent;
+        use crate::shell::Undo;
+
+        let Some(slot) = self
+            .dialogs
+            .tools
+            .as_ref()
+            .filter(|slot| &slot.dialog == dialog)
+        else {
+            return;
+        };
+        let source = slot.source.clone();
+        if let ToolEvent::Changed { made, problem } = event {
+            if !made.is_empty() {
+                UndoHistory::push(cx, "op.copy", Undo::Remove(made.clone()), None, true);
+            }
+            self.refresh_panes(window, cx);
+            if problem.is_some() {
+                return;
+            }
+        }
+        self.dialogs.tools = None;
+        self.focus_active(window, cx);
+        match event {
+            ToolEvent::Run(ops) => {
+                for op in ops {
+                    source.update(cx, |view, cx| {
+                        view.run_op(op.clone(), crate::explorer::ops::OpFollowUp::default(), cx);
+                    });
+                }
+            }
+            ToolEvent::Recycle(paths) => {
+                source.update(cx, |view, cx| {
+                    view.delete_dropped(paths.clone(), true, window, cx);
+                });
+            }
+            ToolEvent::Changed { .. } | ToolEvent::Close => {}
+        }
+        cx.notify();
     }
 }

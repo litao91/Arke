@@ -231,38 +231,22 @@ impl Explorer {
         self.run_extraction(work, password, None, cx);
     }
 
-    /// The other pane's folder, when files can be extracted or zipped into it: one on this PC,
-    /// not in an archive.
-    pub(super) fn peer_on_disk(&self) -> Option<&Path> {
-        self.pane
-            .peer
-            .as_deref()
-            .filter(|folder| !arke_core::site::off_disk(folder))
-    }
-
-    /// "Extract to other pane" (#1501): each of the archives selected into a new folder of its
-    /// own in the other pane's folder, one after another.
-    pub(super) fn extract_to_peer(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
-        let Some(parent) = self.peer_on_disk().map(Path::to_path_buf) else {
-            return;
-        };
+    /// Extract each archive into its own new folder inside the chosen pane (#1501).
+    pub(super) fn extract_to_pane(
+        &mut self,
+        targets: &[(PathBuf, bool)],
+        parent: &Path,
+        cx: &mut Context<Self>,
+    ) {
         for (path, dir) in targets {
             if !dir && is_archive(path) && !in_archive(path) {
                 let work = Extraction {
                     archive: path.clone(),
                     here: false,
-                    parent: parent.clone(),
+                    parent: parent.to_path_buf(),
                 };
                 self.run_extraction(work, None, None, cx);
             }
-        }
-    }
-
-    /// "Compress to other pane" (#1501): as [`Self::start_compress`], the zip going into the
-    /// other pane's folder.
-    pub(super) fn compress_to_peer(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
-        if let Some(parent) = self.peer_on_disk().map(Path::to_path_buf) {
-            self.compress_into(targets, parent, cx);
         }
     }
 
@@ -344,7 +328,7 @@ impl Explorer {
     }
 
     /// Zips `targets` into the folder `parent`.
-    fn compress_into(
+    pub(super) fn compress_into(
         &mut self,
         targets: &[(PathBuf, bool)],
         parent: PathBuf,

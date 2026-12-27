@@ -1936,77 +1936,77 @@ menu.move_to_new_folder:
   sk: Presunúť do nového priečinka
   cs: Přesunout do nové složky
 menu.extract_to_other_pane:
-  en: Extract to other pane
-  zh-TW: 解壓縮到另一個窗格
-  zh-CN: 解压到另一个窗格
-  de: In anderen Bereich extrahieren
-  es: Extraer en el otro panel
-  pt-BR: Extrair para o outro painel
-  ja: もう一方のペインに展開
-  ru: "Извлечь в другую панель"
-  fr: "Extraire vers l'autre volet"
-  ko: "다른 창에 압축 풀기"
-  th: "แตกไฟล์ไปยังอีกบานหน้าต่าง"
-  vi: Giải nén sang ngăn kia
-  it: Estrai nell’altro riquadro
-  pl: Wypakuj do drugiego okienka
-  uk: Видобути до іншої панелі
-  sk: Extrahovať do druhého panela
-  cs: Extrahovat do druhého panelu
+  en: "Extract to pane"
+  zh-TW: "解壓縮到窗格"
+  zh-CN: "解压到窗格"
+  de: "In Bereich extrahieren"
+  es: "Extraer en el panel"
+  pt-BR: "Extrair para o painel"
+  ja: "ペインに展開"
+  ru: "Извлечь в панель"
+  fr: "Extraire dans le volet"
+  ko: "창에 압축 풀기"
+  th: "แตกไฟล์ไปยังบานหน้าต่าง"
+  vi: "Giải nén vào ngăn"
+  it: "Estrai nel riquadro"
+  pl: "Wypakuj do okienka"
+  uk: "Видобути до панелі"
+  sk: "Extrahovať do panela"
+  cs: "Extrahovat do panelu"
 menu.compress_to_other_pane:
-  en: Compress to other pane
-  zh-TW: 壓縮到另一個窗格
-  zh-CN: 压缩到另一个窗格
-  de: In anderen Bereich komprimieren
-  es: Comprimir en el otro panel
-  pt-BR: Compactar para o outro painel
-  ja: もう一方のペインに圧縮
-  ru: "Сжать в другую панель"
-  fr: "Compresser vers l'autre volet"
-  ko: "다른 창에 압축"
-  th: "บีบอัดไปยังอีกบานหน้าต่าง"
-  vi: Nén sang ngăn kia
-  it: Comprimi nell’altro riquadro
-  pl: Spakuj do drugiego okienka
-  uk: Стиснути до іншої панелі
-  sk: Komprimovať do druhého panela
-  cs: Komprimovat do druhého panelu
+  en: "Compress to pane"
+  zh-TW: "壓縮到窗格"
+  zh-CN: "压缩到窗格"
+  de: "In Bereich komprimieren"
+  es: "Comprimir en el panel"
+  pt-BR: "Compactar para o painel"
+  ja: "ペインに圧縮"
+  ru: "Сжать в панель"
+  fr: "Compresser dans le volet"
+  ko: "창에 압축"
+  th: "บีบอัดไปยังบานหน้าต่าง"
+  vi: "Nén vào ngăn"
+  it: "Comprimi nel riquadro"
+  pl: "Spakuj do okienka"
+  uk: "Стиснути до панелі"
+  sk: "Komprimovať do panela"
+  cs: "Komprimovat do panelu"
 menu.copy_to_other_pane:
-  en: Copy to other pane
-  zh-TW: 複製到另一個窗格
-  zh-CN: 复制到另一个窗格
-  de: In anderen Bereich kopieren
-  es: Copiar al otro panel
-  pt-BR: Copiar para o outro painel
-  ja: もう一方のペインにコピー
-  ru: "Копировать в другую панель"
-  fr: "Copier vers l'autre volet"
-  ko: "다른 창으로 복사"
-  th: "คัดลอกไปยังอีกบานหน้าต่าง"
-  vi: Sao chép sang ngăn kia
-  it: Copia nell’altro riquadro
-  pl: Kopiuj do drugiego okienka
-  uk: Копіювати до іншої панелі
-  sk: Kopírovať do druhého panela
-  cs: Kopírovat do druhého panelu
+  en: "Copy to pane"
+  zh-TW: "複製到窗格"
+  zh-CN: "复制到窗格"
+  de: "In Bereich kopieren"
+  es: "Copiar al panel"
+  pt-BR: "Copiar para o painel"
+  ja: "ペインにコピー"
+  ru: "Копировать в панель"
+  fr: "Copier vers le volet"
+  ko: "창으로 복사"
+  th: "คัดลอกไปยังบานหน้าต่าง"
+  vi: "Sao chép sang ngăn"
+  it: "Copia nel riquadro"
+  pl: "Kopiuj do okienka"
+  uk: "Копіювати до панелі"
+  sk: "Kopírovať do panela"
+  cs: "Kopírovat do panelu"
 menu.move_to_other_pane:
-  en: Move to other pane
-  zh-TW: 移到另一個窗格
-  zh-CN: 移到另一个窗格
-  de: In anderen Bereich verschieben
-  es: Mover al otro panel
-  pt-BR: Mover para o outro painel
-  ja: もう一方のペインに移動
-  ru: "Переместить в другую панель"
-  fr: "Déplacer vers l'autre volet"
-  ko: "다른 창으로 이동"
-  th: "ย้ายไปยังอีกบานหน้าต่าง"
-  vi: Di chuyển sang ngăn kia
-  it: Sposta nell’altro riquadro
-  pl: Przenieś do drugiego okienka
-  uk: Перемістити до іншої панелі
-  sk: Presunúť do druhého panela
-  cs: Přesunout do druhého panelu
+  en: "Move to pane"
+  zh-TW: "移動到窗格"
+  zh-CN: "移动到窗格"
+  de: "In Bereich verschieben"
+  es: "Mover al panel"
+  pt-BR: "Mover para o painel"
+  ja: "ペインに移動"
+  ru: "Переместить в панель"
+  fr: "Déplacer vers le volet"
+  ko: "창으로 이동"
+  th: "ย้ายไปยังบานหน้าต่าง"
+  vi: "Di chuyển sang ngăn"
+  it: "Sposta nel riquadro"
+  pl: "Przenieś do okienka"
+  uk: "Перемістити до панелі"
+  sk: "Presunúť do panela"
+  cs: "Přesunout do panelu"
 menu.new_text_file:
   en: New text document
   zh-TW: 新增文字文件

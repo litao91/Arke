@@ -115,6 +115,7 @@ pub mod failure;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 pub mod file_look;
+pub mod file_tools;
 pub mod filetype;
 pub mod filter;
 pub mod folder_handler;
@@ -143,6 +144,7 @@ pub mod path;
 pub mod pdf_text;
 pub mod photo_meta;
 mod pinyin;
+pub mod product;
 pub mod rank;
 pub mod remote;
 pub mod scrub;

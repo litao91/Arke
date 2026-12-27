@@ -1,6 +1,22 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke 标志"></p>
+<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Carol's Explorer"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Carol's Explorer</h1>
+
+基于 Arke 修改，修改日期为 2026-12-27。
+
+适用于 Windows x64 的单文件管理器。运行 **`Carol's Explorer.exe`** 即可使用，图标和界面资源都在程序内。
+
+- 在标题栏选择单屏、左右双屏、上下双屏或田字四屏。拖动分隔条调整比例。
+- 按住 **Ctrl** 跨窗格单击文件，松开后按 **Ctrl+C** 复制文件，或按 **Ctrl+Shift+C** 复制全部路径。按 Ctrl 前选中的项目不计入。
+- 右键选择 **复制到窗格**，按位置和文件夹名称选择目标。**Alt+C** 直接复制到配对窗格。
+- 点闪电图标打开 **文件工具**，右键文件设置 **审计状态**。**Ctrl+Shift+P** 打开命令面板。
+
+[TSQDir 3.0 功能对照与操作说明](docs/tsqdir.zh-CN.md) · [English guide](docs/tsqdir.md) · [Windows 构建说明](docs/windows-single-binary.md)
+
+程序有独立的数据目录和 Windows 应用标识，已停用来自 Arke 的自动更新。源码中的 Cargo 构建目标仍为 `arke`。详见 [NOTICE](NOTICE) 和 [LICENSE](LICENSE)。
+
+<details>
+<summary>原版 Arke 的文档与下载链接</summary>
 
 <p align="center"><b>永远不卡的 Windows 文件管理器。</b><br>
 GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
@@ -245,3 +261,5 @@ Arke 是播客 [Windows Weekly 第 1013 期](https://twit.tv/shows/windows-weekl
 你可以 fork 并修改 Arke。公开发布修改版时，请保留版权声明、注明是修改版，并换上自己的名称和标志：见 [NOTICE](NOTICE) 和 [TRADEMARK.md](TRADEMARK.md)。
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+
+</details>

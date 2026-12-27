@@ -101,9 +101,10 @@ impl Explorer {
             // click.
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     window.focus(&this.list_focus, cx);
+                    this.begin_pane_pick(event.modifiers.control, cx);
                     this.toggle_checked(ix, cx);
                 }),
             )
@@ -152,23 +153,26 @@ impl Explorer {
             )))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _: &MouseDownEvent, window: &mut Window, cx| {
-                    cx.stop_propagation();
-                    window.focus(&this.list_focus, cx);
-                    if this.search.mode {
-                        this.search_check_all(state != Check::On);
-                        cx.notify();
-                    } else if let Some(view) = this.view() {
-                        if state == Check::On {
-                            this.selection.clear();
-                            this.cursor = None;
-                        } else {
-                            this.selection.select_all(&view);
-                            this.drop_hidden_selection();
+                cx.listener(
+                    move |this, event: &MouseDownEvent, window: &mut Window, cx| {
+                        cx.stop_propagation();
+                        window.focus(&this.list_focus, cx);
+                        this.begin_pane_pick(event.modifiers.control, cx);
+                        if this.search.mode {
+                            this.search_check_all(state != Check::On);
+                            cx.notify();
+                        } else if let Some(view) = this.view() {
+                            if state == Check::On {
+                                this.selection.clear();
+                                this.cursor = None;
+                            } else {
+                                this.selection.select_all(&view);
+                                this.drop_hidden_selection();
+                            }
+                            cx.notify();
                         }
-                        cx.notify();
-                    }
-                }),
+                    },
+                ),
             )
             .into_any_element()
     }

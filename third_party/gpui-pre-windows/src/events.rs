@@ -2620,10 +2620,18 @@ fn parse_normal_key(
 ) -> Option<(Keystroke, bool)> {
     let (key_char, prefer_character_input) = process_key(vkey, lparam.hiword());
 
-    let key = parse_immutable(vkey).or_else(|| {
-        let scan_code = lparam.hiword() & 0xFF;
-        get_keystroke_key(vkey, scan_code as u32, &mut modifiers)
-    })?;
+    // Arke: Ctrl+numpad plus fits columns, while Ctrl+Shift+= zooms.
+    // Both produce Ctrl and "+" on US keyboards. Keep text input intact.
+    let key = match vkey {
+        VK_ADD if modifiers.control && !modifiers.alt => "numpadadd".to_string(),
+        VK_SUBTRACT if modifiers.control && modifiers.shift && !modifiers.alt => {
+            "numpadsubtract".to_string()
+        }
+        _ => parse_immutable(vkey).or_else(|| {
+            let scan_code = lparam.hiword() & 0xFF;
+            get_keystroke_key(vkey, scan_code as u32, &mut modifiers)
+        })?,
+    };
 
     Some((
         Keystroke {

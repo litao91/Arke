@@ -61,6 +61,7 @@ mod search_page;
 mod shortcuts;
 mod sorting;
 mod startup;
+mod surfaces;
 mod tabs_sidebar;
 mod tiles;
 
@@ -236,6 +237,7 @@ pub(crate) struct SettingsPanel {
     backdrop: Option<appearance::BackdropThumb>,
     /// Whether a slider (the background's opacity, the default icon size) is being dragged.
     slider_drag: Rc<Cell<bool>>,
+    surface_drags: [Rc<Cell<bool>>; 5],
     /// The details columns' labels while one is dragged or moved by key (#2229).
     column_moves: sorting::ColumnMoves,
     /// "Remove Arke from this PC" confirmation, when open.
@@ -540,6 +542,11 @@ impl Workspace {
     /// hidden, #1551).
     pub(super) fn open_settings_for_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_settings_on(registry::PageId::SidebarHome, window, cx);
+    }
+
+    /// Shortcut from the pane layout buttons.
+    pub(super) fn open_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings_on(registry::PageId::Appearance, window, cx);
     }
 
     /// Opens Settings on the context menu's page, where one's own commands are.
@@ -936,6 +943,7 @@ impl SettingsPanel {
             dropdown_window,
             backdrop: None,
             slider_drag: Rc::default(),
+            surface_drags: Default::default(),
             column_moves: sorting::ColumnMoves::default(),
             #[cfg(windows)]
             uninstall: None,
@@ -1266,6 +1274,7 @@ impl SettingsPanel {
         let middle = Workspace::page_title_middle(
             t!("settings.title").into_owned(),
             Icon::Settings,
+            None,
             Some(search_box),
             ["settings-drag", "settings-drag-end"],
             &self.workspace,

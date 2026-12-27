@@ -6,7 +6,7 @@
 //! Keyring, KWallet, KeePassXC), Linux's counterpart of Windows' Credential Manager. Written only
 //! when the user ticks "Remember"; never in settings or any file of Arke's.
 //!
-//! One item per server and user in the default keyring, labelled `Arke: <host>`, with the
+//! One item per server and user in the default keyring, labelled `Carol's Explorer: <host>`, with the
 //! attributes `xdg:schema` ([`SCHEMA`]), `server` and `user`, which libsecret's tools (`secret-tool
 //! search server nas`) and Seahorse show. Without a keyring nothing is remembered and nothing
 //! fails: [`SecretService`] logs and answers as if nothing were saved.
@@ -37,7 +37,7 @@ const SESSION_IFACE: &str = "org.freedesktop.Secret.Session";
 const DEFAULT_COLLECTION: &str = "/org/freedesktop/secrets/aliases/default";
 
 /// The schema Arke's items are marked with, as libsecret names schemas.
-pub const SCHEMA: &str = "io.github.koimsurai.Arke.Password";
+pub const SCHEMA: &str = "CarolsExplorer.Desktop.Password";
 
 /// How long the keyring's unlock dialog waits for the user.
 const PROMPT_WAIT: Duration = Duration::from_mins(2);
@@ -94,7 +94,7 @@ fn attributes<'a>(host: &'a str, user: &'a str) -> HashMap<&'static str, &'a str
 
 /// The item's label, as the keyring's manager lists it.
 fn label(host: &str) -> String {
-    format!("Arke: {host}")
+    format!("{}: {host}", arke_core::product::NAME)
 }
 
 /// A `plain` session with the keyring, closed when dropped.
@@ -307,7 +307,7 @@ mod tests {
         assert_eq!(attributes.get("server"), Some(&"nas.local"));
         assert_eq!(attributes.get("user"), Some(&"me"));
         assert_eq!(attributes.len(), 3);
-        assert_eq!(label("nas.local"), "Arke: nas.local");
+        assert_eq!(label("nas.local"), "Carol's Explorer: nas.local");
     }
 
     /// Against a real keyring: run alone on a session bus of its own with an unlocked keyring

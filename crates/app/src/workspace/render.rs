@@ -84,6 +84,10 @@ impl Render for Workspace {
         self.tab_layout.borrow_mut().clear();
         self.settle_tabs(cx);
         self.sync_locks(cx);
+        self.place_quick_tools(window, cx);
+        self.pane_height =
+            (window.viewport_size().height - Self::top_rows_height(cx) - self.pane_tools.height())
+                .max(px(1.));
         self.sync_panes(cx);
         self.settings_follow_navigation(cx);
         self.recycle_follow_navigation(cx);
@@ -149,6 +153,7 @@ impl Render for Workspace {
             // First, so it hears every mouse event before the elements do.
             .child(self.held_buttons.watch())
             .child(self.touch_hold.watch())
+            .child(Self::watch_interface_zoom(cx))
             // Under everything else.
             .children(super::grain::frame_layer())
             .when(
@@ -156,7 +161,7 @@ impl Render for Workspace {
                 gpui::Styled::cursor_col_resize,
             )
             .when(
-                self.sidebar.read(cx).places_divider.is_some(),
+                self.dividers.rows || self.sidebar.read(cx).places_divider.is_some(),
                 gpui::Styled::cursor_row_resize,
             )
             .on_action(cx.listener(Self::new_tab))
@@ -202,6 +207,111 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::prev_tab))
             .on_action(cx.listener(|this, _: &ToggleSplit, window, cx| {
                 this.toggle_split_here(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::PaneSingle, window, cx| {
+                this.set_pane_layout(crate::settings::PaneLayout::Single, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::PaneColumns, window, cx| {
+                this.set_pane_layout(crate::settings::PaneLayout::Columns, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::PaneRows, window, cx| {
+                this.set_pane_layout(crate::settings::PaneLayout::Rows, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::PaneGrid, window, cx| {
+                this.set_pane_layout(crate::settings::PaneLayout::Grid, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::FocusPane1, window, cx| {
+                this.focus_slot(0, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::FocusPane2, window, cx| {
+                this.focus_slot(1, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::FocusPane3, window, cx| {
+                this.focus_slot(2, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::FocusPane4, window, cx| {
+                this.focus_slot(3, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::ToggleQuickBar, _, cx| {
+                this.toggle_quick_tools(cx);
+            }))
+            .on_action(cx.listener(|_, _: &super::QuickBarLeft, _, cx| {
+                Self::dock_quick_tools(crate::settings::QuickDock::Left, cx);
+            }))
+            .on_action(cx.listener(|_, _: &super::QuickBarRight, _, cx| {
+                Self::dock_quick_tools(crate::settings::QuickDock::Right, cx);
+            }))
+            .on_action(cx.listener(|_, _: &super::QuickBarTop, _, cx| {
+                Self::dock_quick_tools(crate::settings::QuickDock::Top, cx);
+            }))
+            .on_action(cx.listener(|_, _: &super::QuickBarBottom, _, cx| {
+                Self::dock_quick_tools(crate::settings::QuickDock::Bottom, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::KeepOnTop, window, cx| {
+                this.toggle_topmost(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::ToggleDrives, _, cx| {
+                this.toggle_drives(cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::RefreshPanes, window, cx| {
+                this.refresh_panes(window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &super::ZoomInterfaceIn, _, cx| {
+                Self::zoom_interface(5, cx);
+            }))
+            .on_action(cx.listener(|_, _: &super::ZoomInterfaceOut, _, cx| {
+                Self::zoom_interface(-5, cx);
+            }))
+            .on_action(cx.listener(|_, _: &super::ZoomInterfaceReset, _, cx| {
+                Self::zoom_interface(0, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::FileTools, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::All, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::SyncFiles, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Sync, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::RenameWithRules, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Rename, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::FindDuplicates, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Duplicates, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::CollectFiles, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Collect, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::OrganizeFiles, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Organize, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::ExportDirectory, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Directory, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::FileUsers, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Locks, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::NewWordDocument, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Word, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::NewExcelWorkbook, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Excel, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::CopyFileNames, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Names, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::AuditFolders, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Folders, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::AuditInventory, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Inventory, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::IndexFiles, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Index, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::VerifyChecksums, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Checksums, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::SummarizeTags, window, cx| {
+                this.open_file_tool(crate::file_tools::Tool::Tags, window, cx);
             }))
             .on_action(cx.listener(|this, _: &SwapPanes, window, cx| {
                 this.swap_sides(window, cx);
@@ -334,9 +444,12 @@ impl Render for Workspace {
             )
             // Pressing or releasing Ctrl/Shift/Alt during a drag updates the drop action shown on
             // the drag card at once (#1474).
-            .on_modifiers_changed(|_, window, cx| {
+            .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, window, cx| {
                 crate::explorer::keys_changed_mid_drag(window, cx);
-            })
+                if !event.modifiers.control {
+                    this.release_pane_picks(cx);
+                }
+            }))
             .child(body)
             .child(Self::watch_pointer_exit(cx))
             .children(self.render_split_drop_zone(cx))
@@ -375,6 +488,7 @@ impl Render for Workspace {
                     .children(self.render_updated_notice(cx)),
             })
             .children(self.render_recycle_ask())
+            .children(self.dialogs.tools())
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
             .children(self.saved.card())

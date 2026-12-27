@@ -246,7 +246,14 @@ impl PreviewPane {
         {
             return None;
         }
-        let tip = SharedString::from(t!("preview.doc_zoom_tip").into_owned());
+        let mut keys = String::new();
+        for id in ["zoom_pane_in", "zoom_pane_out"] {
+            if let Some(key) = crate::commands::key_now(id, cx) {
+                keys.push_str(" / ");
+                keys.push_str(&key);
+            }
+        }
+        let tip = SharedString::from(t!("preview.doc_zoom_tip", keys = keys).into_owned());
         Some(floating(
             div().id("ql-doc-zoom-pill").child(
                 div()
@@ -494,6 +501,7 @@ impl PreviewPane {
                     .flex_none()
                     .items_center()
                     .gap(theme::s_4())
+                    .children(Self::table_button(preview, cx))
                     .child(open_button(
                         "ql-open",
                         false,
@@ -936,6 +944,11 @@ impl PreviewPane {
                 ..
             } => (*width, *height, image),
             PreviewBody::Pdf(view) => return self.pdf_look(view, cx),
+            PreviewBody::Text {
+                table: Some(view), ..
+            } => {
+                return self.workbook_look(view, cx);
+            }
             PreviewBody::Text { doc, .. } => {
                 let wrap = !Self::is_table_text(preview);
                 let text = super::text::code_view(

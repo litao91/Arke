@@ -261,13 +261,13 @@ impl SessionState {
             .collect()
     }
 
-    /// Whether the window used last showed two folders beside each other when it was saved.
-    pub(crate) fn last_window_split(&self) -> bool {
+    /// The last window's layout and divider positions, if it showed multiple folders.
+    pub(crate) fn last_window_split(&self) -> Option<crate::settings::StartSplit> {
         let last = self
             .session_windows
             .iter()
             .find(|w| w.first_folder().is_some());
-        last.is_some_and(|w| w.session.shows_two())
+        last.and_then(|w| w.session.start_split())
     }
 
     /// The pinned tabs of the last session's windows, in order: they come back at every start,
@@ -627,6 +627,7 @@ mod tests {
         SessionTab {
             panes: vec![p(path)],
             active_pane: 0,
+            grid: None,
             ratio: 0.5,
             pinned,
             name: None,

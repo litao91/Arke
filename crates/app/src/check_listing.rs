@@ -29,7 +29,9 @@ pub(crate) const ARG: &str = "--check-listing";
 pub(crate) fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
     console::attach();
     let Some((folder, out)) = parse(args) else {
-        console::stderr("usage: arke --check-listing <folder> [--out <file>]\n");
+        console::stderr(
+            "usage: \"Carol's Explorer.exe\" --check-listing <folder> [--out <file>]\n",
+        );
         return ExitCode::FAILURE;
     };
     let folder = std::path::absolute(&folder).unwrap_or(folder);
@@ -77,7 +79,7 @@ fn progress(report: &Report, elapsed: Duration) -> String {
 
 fn text(folder: &Path, report: &Report, elapsed: Duration) -> String {
     let mut s = format!(
-        "== arke check listing {}\nfolder: {}\n",
+        "== Carol's Explorer check listing {}\nfolder: {}\n",
         crate::build_info::VERSION,
         folder.display()
     );

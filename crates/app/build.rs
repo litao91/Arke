@@ -10,7 +10,7 @@
 //!     the Cargo version
 //!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
 //!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
-//!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
+//!   - An empty release repository disables the upstream updater for this distribution.
 //! - Icon and file version info (`arke.rc` template). The icon is generated from SVG by
 //!   `cargo run -p genicon`.
 
@@ -21,6 +21,9 @@
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+
+#[path = "../core/src/product.rs"]
+pub mod product;
 
 fn env_or(name: &str, default: impl FnOnce() -> String) -> String {
     println!("cargo:rerun-if-env-changed={name}");
@@ -127,7 +130,13 @@ fn pack_interface_texts(manifest: &Path) {
         let mut texts = keys
             .iter()
             .map(|key| texts.get(*key).map_or("\u{1}", String::as_str));
-        pack(&name, &joined(&mut texts));
+        // Translate the upstream name once while packaging. No per-label allocation or
+        // string substitution during layout. Keep identifiers and saved settings stable.
+        let branded = joined(&mut texts)
+            .replace("Arke File Explorer", product::NAME)
+            .replace("Arke", product::NAME)
+            .replace("arke.exe", product::EXE);
+        pack(&name, &branded);
         let _ = writeln!(
             code,
             "    ({language:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}\")) as &[u8]),"
@@ -331,11 +340,11 @@ fn main() {
     });
     let channel = env_or("ARKE_CHANNEL", || "dev".into());
     let commit = env_or("ARKE_COMMIT", git_commit);
-    let repo = env_or("ARKE_RELEASES_REPO", String::new);
     println!("cargo:rustc-env=ARKE_VERSION={version}");
     println!("cargo:rustc-env=ARKE_CHANNEL={channel}");
     println!("cargo:rustc-env=ARKE_COMMIT={commit}");
-    println!("cargo:rustc-env=ARKE_RELEASES_REPO={repo}");
+    // Upstream installers and update signatures belong to a different application.
+    println!("cargo:rustc-env=ARKE_RELEASES_REPO=");
     // Rerun on a new commit so dev builds don't show a stale hash. A path that doesn't exist would
     // rerun the script on every build, so outside a checkout nothing is watched.
     if let Some(git) = git_dir(&manifest.join("../..")) {
@@ -363,6 +372,7 @@ fn main() {
     pack_interface_texts(&manifest);
     delay_load();
 
+    println!("cargo:rerun-if-changed=../core/src/product.rs");
     println!("cargo:rerun-if-changed=arke.rc");
     println!("cargo:rerun-if-changed=assets/brand/arke.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
@@ -387,12 +397,20 @@ fn main() {
     let template = std::fs::read_to_string(manifest.join("arke.rc"))
         .unwrap_or_else(|err| panic!("cannot read arke.rc: {err}"));
     let rc = template
+        .replace("@NAME@", product::NAME)
+        .replace("@EXE@", product::EXE)
         .replace("@ICON@", &icon.display().to_string().replace('\\', "/"))
         .replace("@FILEVERSION@", &file_version)
         .replace("@VERSION@", &version);
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("arke.rc");
     std::fs::write(&out, rc).unwrap_or_else(|err| panic!("cannot write {}: {err}", out.display()));
-    embed_resource::compile(&out, embed_resource::NONE)
-        .manifest_optional()
-        .unwrap_or_else(|err| panic!("cannot compile Windows resource arke.rc: {err}"));
+    // A distributed exe must carry its icon and version. Keep debug checks possible
+    // on hosts that have the Rust target but no Windows resource compiler.
+    let compiled = embed_resource::compile(&out, embed_resource::NONE);
+    if std::env::var("PROFILE").as_deref() == Ok("release") {
+        compiled.manifest_required()
+    } else {
+        compiled.manifest_optional()
+    }
+    .unwrap_or_else(|err| panic!("cannot compile Windows resource arke.rc: {err}"));
 }

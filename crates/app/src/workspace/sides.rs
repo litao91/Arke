@@ -25,7 +25,7 @@ use super::panes::Merged;
 use super::saved::CompareState;
 use super::{Tab, Workspace};
 use crate::explorer::Explorer;
-use crate::settings::SessionSplit;
+use crate::settings::{PaneGrid, PaneLayout, SessionSplit, StartSplit};
 use crate::theme;
 
 /// The least width a side is drawn at. Narrower, the side in use takes the whole width and the
@@ -38,6 +38,8 @@ pub(super) fn side_min() -> Pixels {
 pub(super) struct Pair {
     /// Width fraction of the left one.
     pub(super) ratio: f32,
+    /// Explicit pane layout, including the horizontal divider.
+    pub(super) grid: Option<PaneGrid>,
     /// Synchronized browsing.
     pub(super) synced: bool,
     /// Folder comparison is on (the marks live on each pane).
@@ -48,6 +50,7 @@ impl Default for Pair {
     fn default() -> Self {
         Self {
             ratio: 0.5,
+            grid: None,
             synced: false,
             compare: None,
         }
@@ -89,53 +92,76 @@ pub(super) struct Spot {
     pub(super) pane: usize,
 }
 
-/// The panes the window shows, left to right.
+/// The visible panes in reading order. Positions here are dense: the second pane in a
+/// stacked layout is in slot 2 of its tab, at position 1 in this list.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Shown {
-    left: Spot,
-    right: Option<Spot>,
-    /// Which of them is in use.
+    spots: [Option<Spot>; 4],
+    pub(super) layout: PaneLayout,
     active: usize,
 }
 
 impl Shown {
     const fn one(spot: Spot) -> Self {
         Self {
-            left: spot,
-            right: None,
+            spots: [Some(spot), None, None, None],
+            layout: PaneLayout::Single,
             active: 0,
         }
     }
 
-    /// Two folders beside each other.
-    pub(super) const fn is_two(&self) -> bool {
-        self.right.is_some()
+    fn of_tab(tab: &Tab, ix: usize) -> Self {
+        let layout = tab.layout();
+        let mut spots = [None; 4];
+        let mut active = 0;
+        for (at, pane) in tab.visible_slots().enumerate() {
+            spots[at] = Some(Spot { tab: ix, pane });
+            if pane == tab.active_pane {
+                active = at;
+            }
+        }
+        Self {
+            spots,
+            layout,
+            active,
+        }
+    }
+
+    pub(super) const fn is_split(&self) -> bool {
+        self.spots[1].is_some()
     }
 
     pub(super) fn spots(&self) -> impl Iterator<Item = Spot> + use<> {
-        [Some(self.left), self.right].into_iter().flatten()
+        self.spots.into_iter().flatten()
     }
 
-    /// The left one (0) or the right one (1).
     pub(super) fn get(&self, side: usize) -> Option<Spot> {
-        self.spots().nth(side)
+        self.spots.get(side).copied().flatten()
     }
 
     pub(super) fn position(&self, spot: Spot) -> Option<usize> {
         self.spots().position(|s| s == spot)
     }
 
-    /// Which of them is in use: 0 the left one, 1 the right one.
     pub(super) const fn active(&self) -> usize {
         self.active
     }
 
-    /// The one in use alone.
+    /// Focus and cloning cycle through all visible panes, including the bottom row.
+    pub(super) fn next(&self, spot: Spot) -> Option<Spot> {
+        let at = self.position(spot)?;
+        self.get(at + 1)
+            .or_else(|| self.get(0))
+            .filter(|s| *s != spot)
+    }
+
+    /// Copy and move go to the other pane in the same row (the other row for a stack).
+    pub(super) fn peer(&self, at: usize) -> Option<Spot> {
+        self.get(at ^ 1)
+    }
+
     fn alone(&self) -> Self {
-        match self.right {
-            Some(right) if self.active == 1 => Self::one(right),
-            _ => Self::one(self.left),
-        }
+        self.get(self.active).map_or(*self, Self::one)
     }
 }
 
@@ -152,32 +178,18 @@ impl Workspace {
     /// narrow window only the one in use is drawn ([`Self::drawn`]).
     pub(super) fn shown(&self) -> Shown {
         let tab = &self.tabs[self.active];
-        let here = |pane| Spot {
-            tab: self.active,
-            pane,
+        let Some(other) = self.beside_tab().filter(|_| !tab.is_split()) else {
+            return Shown::of_tab(tab, self.active);
         };
-        if tab.is_split() {
-            return Shown {
-                left: here(0),
-                right: Some(here(1)),
-                active: tab.active_pane.min(1),
-            };
-        }
-        let Some(other) = self.beside_tab().map(|tab| Spot { tab, pane: 0 }) else {
-            return Shown::one(here(0));
-        };
+        let mut sides = [self.active, other];
         if tab.right {
-            Shown {
-                left: other,
-                right: Some(here(0)),
-                active: 1,
-            }
-        } else {
-            Shown {
-                left: here(0),
-                right: Some(other),
-                active: 0,
-            }
+            sides.swap(0, 1);
+        }
+        let [left, right] = sides.map(|tab| Some(Spot { tab, pane: 0 }));
+        Shown {
+            spots: [left, right, None, None],
+            layout: PaneLayout::Columns,
+            active: usize::from(tab.right),
         }
     }
 
@@ -187,7 +199,11 @@ impl Workspace {
     pub(super) fn drawn(&self) -> Shown {
         let shown = self.shown();
         let whole_width = |spot| self.takes_whole_width(self.view_at(spot).entity_id());
-        if !shown.is_two() || self.too_narrow() || shown.spots().any(whole_width) {
+        if !shown.is_split()
+            || (shown.layout.columns() && self.too_narrow())
+            || (shown.layout.rows() && self.pane_height < theme::scaled_px(276.))
+            || shown.spots().any(whole_width)
+        {
             shown.alone()
         } else {
             shown
@@ -230,36 +246,43 @@ impl Workspace {
 
     /// The pane shown beside `spot`: the other half of its tab, or what the other side shows.
     pub(super) fn beside(&self, spot: Spot) -> Option<Spot> {
-        if self.tabs.get(spot.tab)?.is_split() {
-            return Some(Spot {
-                tab: spot.tab,
-                pane: 1 - spot.pane.min(1),
-            });
+        let tab = self.tabs.get(spot.tab)?;
+        let shown = if tab.is_split() {
+            Shown::of_tab(tab, spot.tab)
+        } else {
+            self.shown()
+        };
+        shown.peer(shown.position(spot)?)
+    }
+
+    /// Only the first two visible panes participate in sync and comparison.
+    pub(super) fn main_peer(&self, spot: Spot) -> Option<Spot> {
+        let tab = self.tabs.get(spot.tab)?;
+        if tab.is_split() && !tab.visible_slots().take(2).any(|p| p == spot.pane) {
+            return None;
         }
-        let shown = self.shown();
-        let at = shown.position(spot)?;
-        shown.get(1 - at)
+        self.beside(spot)
     }
 
     /// What the two panes shown share; `None` when only one is.
     pub(super) fn pair(&self) -> Option<&Pair> {
         let tab = self.tabs.get(self.active)?;
         if tab.is_split() {
-            return Some(&tab.pair);
+            return (tab.layout() != PaneLayout::Single).then_some(&tab.pair);
         }
         self.beside_tab()?;
         self.sides.as_ref().map(|s| &s.pair)
     }
 
     pub(super) fn pair_mut(&mut self) -> Option<&mut Pair> {
-        let spot = self.spot_in_use();
+        let spot = self.shown().get(0)?;
         self.pair_of(spot)
     }
 
     /// What the pane `spot` and the one beside it share: its split tab's, or the two sides' when
     /// one of them shows it.
     pub(super) fn pair_of(&mut self, spot: Spot) -> Option<&mut Pair> {
-        self.beside(spot)?;
+        self.main_peer(spot)?;
         let tab = self.tabs.get_mut(spot.tab)?;
         if tab.is_split() {
             return Some(&mut tab.pair);
@@ -278,7 +301,7 @@ impl Workspace {
     /// folder, so there would be nothing to repeat.
     pub(super) fn pair_syncable(&self) -> bool {
         let shown = self.shown();
-        shown.is_two() && shown.spots().all(|s| !self.tabs[s.tab].pinned)
+        shown.is_split() && shown.spots().take(2).all(|s| !self.tabs[s.tab].pinned)
     }
 
     /// Makes the pane `spot` the one in use.
@@ -587,6 +610,7 @@ impl Workspace {
             ],
             pair: Pair {
                 ratio: split.ratio.clamp(0.2, 0.8),
+                grid: None,
                 synced: split.synced,
                 compare: None,
             },
@@ -652,19 +676,36 @@ impl Workspace {
     /// Whether the window shows two folders beside each other: a new window starts as the one
     /// used last was (`start_split`).
     pub(crate) fn shows_two(&self) -> bool {
-        self.shown().is_two()
+        self.shown().is_split()
     }
 
-    /// A new window starts in two sides, since the one used last had them (#1090): both on what
-    /// it opened on, the left one in use. Unsplit before the right one is used, that one closes.
-    pub(crate) fn start_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn split_for_new_window(&self) -> Option<StartSplit> {
+        self.pair().map(|p| StartSplit::new(p.grid, p.ratio))
+    }
+
+    /// Keep the last window's layout (#1090). For the original split, both sides start
+    /// in the same folder with the left one in use.
+    pub(crate) fn start_split(
+        &mut self,
+        split: StartSplit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.startup != super::Startup::Done {
             // Once it is where the settings say it starts.
-            self.split_at_start = true;
+            self.split_at_start = Some(split);
             return;
         }
         let home = self.home_open();
         if self.shows_two() || (self.page_shown() && !home) {
+            return;
+        }
+        if let StartSplit::Layout { grid, ratio } = split {
+            self.set_pane_layout(grid.layout, window, cx);
+            if let Some(pair) = self.pair_mut() {
+                pair.ratio = ratio.clamp(0.15, 0.85);
+                pair.grid = Some(grid);
+            }
             return;
         }
         let left = self.active_view().clone();
@@ -691,7 +732,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !Self::horizontal_tabs(cx) {
+        if !self.window_sides(cx) {
             self.merge_tabs(ix, self.active, window, cx);
             return;
         }
@@ -724,10 +765,15 @@ impl Workspace {
 
     /// Exchanges the two sides, their tabs with them. What was in use stays in use.
     pub(super) fn swap_sides(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(second) = self.shown().get(1) else {
+            return;
+        };
         let tab = &mut self.tabs[self.active];
         if tab.is_split() {
-            tab.panes.swap(0, 1);
-            tab.active_pane = 1 - tab.active_pane.min(1);
+            tab.panes.swap(0, second.pane);
+            if tab.active_pane == 0 || tab.active_pane == second.pane {
+                tab.active_pane = second.pane - tab.active_pane;
+            }
         } else if let Some(sides) = &mut self.sides {
             sides.shown.swap(0, 1);
             for tab in &mut self.tabs {
@@ -782,7 +828,7 @@ impl Workspace {
     /// form (the setting changed, a session or workspace saved the other way, a tab from another
     /// window) ends up here.
     pub(super) fn settle_tabs(&mut self, cx: &mut Context<Self>) {
-        if Self::horizontal_tabs(cx) {
+        if self.window_sides(cx) {
             if self.tabs.iter().any(Tab::is_split) {
                 self.part_split_tabs(cx);
             }
@@ -851,7 +897,7 @@ impl Workspace {
     /// Tabs in the sidebar: the two tabs shown become one split tab where the left one was, and
     /// so do the split tabs taken apart when the tabs moved to the top, while the tabs are still
     /// the same ones. The others keep their order.
-    fn join_sides(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn join_sides(&mut self, cx: &mut Context<Self>) {
         let shown = self.shown();
         let (left, right) = (shown.get(0), shown.get(1));
         let Some(mut sides) = self.sides.take() else {

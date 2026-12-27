@@ -60,6 +60,7 @@ mod extract_queue;
 mod extract_undo;
 mod favorite_groups;
 mod favorites;
+mod file_tools;
 mod finish_first;
 mod focus_back_by_size;
 mod folder_merge;
@@ -177,6 +178,7 @@ mod file_ops;
 mod folder_sizes;
 mod listing;
 mod network;
+mod pane_grid;
 mod path_bar;
 mod preview_pane;
 mod recycle_bin;
@@ -2857,7 +2859,7 @@ impl gpui::Render for PaneHost {
         let title = self.title.clone();
         let row = self
             .view
-            .update(cx, |e, cx| e.render_title_row(&title, window, cx));
+            .update(cx, |e, cx| e.render_title_row(&title, None, window, cx));
         gpui::div()
             .size_full()
             .flex()
@@ -3594,6 +3596,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
     crate::settings::SessionTab {
         panes: vec![PathBuf::from(path)],
         active_pane: 0,
+        grid: None,
         ratio: 0.5,
         pinned: false,
         name: None,

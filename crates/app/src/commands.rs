@@ -531,6 +531,14 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!("toggle_tree", EXPLORER, [], crate::explorer::ToggleTree),
     command!("select_all", LIST, ["ctrl-a"], crate::explorer::SelectAll),
     // Ctrl+numpad plus, as in Explorer: every Details column to fit its content.
+    #[cfg(windows)]
+    command!(
+        "fit_columns",
+        LIST,
+        ["ctrl-numpadadd"],
+        crate::explorer::FitColumns
+    ),
+    #[cfg(not(windows))]
     command!("fit_columns", LIST, ["ctrl-+"], crate::explorer::FitColumns),
     command!(
         "invert_selection",
@@ -588,6 +596,176 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["alt-m"],
         crate::explorer::MoveToPeer
     ),
+    // The palette uses this order for equal scores. Keep existing commands such
+    // as Refresh and Rename ahead of the longer names that start the same way.
+    command!("pane_single", WORKSPACE, [], crate::workspace::PaneSingle),
+    command!("pane_columns", WORKSPACE, [], crate::workspace::PaneColumns),
+    command!("pane_rows", WORKSPACE, [], crate::workspace::PaneRows),
+    command!("pane_grid", WORKSPACE, [], crate::workspace::PaneGrid),
+    command!(
+        "focus_pane_1",
+        WORKSPACE,
+        ["alt-1"],
+        crate::workspace::FocusPane1
+    ),
+    command!(
+        "focus_pane_2",
+        WORKSPACE,
+        ["alt-2"],
+        crate::workspace::FocusPane2
+    ),
+    command!(
+        "focus_pane_3",
+        WORKSPACE,
+        ["alt-3"],
+        crate::workspace::FocusPane3
+    ),
+    command!(
+        "focus_pane_4",
+        WORKSPACE,
+        ["alt-4"],
+        crate::workspace::FocusPane4
+    ),
+    command!(
+        "refresh_panes",
+        WORKSPACE,
+        ["ctrl-shift-r"],
+        crate::workspace::RefreshPanes
+    ),
+    command!(
+        "zoom_interface_in",
+        WORKSPACE,
+        ["ctrl-shift-=", "ctrl-shift-numpadadd"],
+        crate::workspace::ZoomInterfaceIn
+    ),
+    command!(
+        "zoom_interface_out",
+        WORKSPACE,
+        ["ctrl-shift--", "ctrl-shift-numpadsubtract"],
+        crate::workspace::ZoomInterfaceOut
+    ),
+    command!(
+        "zoom_interface_reset",
+        WORKSPACE,
+        ["ctrl-shift-0"],
+        crate::workspace::ZoomInterfaceReset
+    ),
+    command!(
+        "zoom_pane_in",
+        LIST,
+        ["ctrl-="],
+        crate::explorer::LookZoomIn
+    ),
+    command!(
+        "zoom_pane_out",
+        LIST,
+        ["ctrl--"],
+        crate::explorer::LookZoomOut
+    ),
+    command!(
+        "zoom_pane_reset",
+        LIST,
+        ["ctrl-0"],
+        crate::explorer::LookZoomReset
+    ),
+    command!(
+        "toggle_quick_bar",
+        WORKSPACE,
+        [],
+        crate::workspace::ToggleQuickBar
+    ),
+    command!(
+        "quick_bar_left",
+        WORKSPACE,
+        [],
+        crate::workspace::QuickBarLeft
+    ),
+    command!(
+        "quick_bar_right",
+        WORKSPACE,
+        [],
+        crate::workspace::QuickBarRight
+    ),
+    command!(
+        "quick_bar_top",
+        WORKSPACE,
+        [],
+        crate::workspace::QuickBarTop
+    ),
+    command!(
+        "quick_bar_bottom",
+        WORKSPACE,
+        [],
+        crate::workspace::QuickBarBottom
+    ),
+    command!("topmost", WORKSPACE, [], crate::workspace::KeepOnTop),
+    command!("drive_bar", WORKSPACE, [], crate::workspace::ToggleDrives),
+    command!("file_tools", WORKSPACE, [], crate::workspace::FileTools),
+    command!("sync_files", WORKSPACE, [], crate::workspace::SyncFiles),
+    command!(
+        "rename_rules",
+        WORKSPACE,
+        [],
+        crate::workspace::RenameWithRules
+    ),
+    command!(
+        "find_duplicates",
+        WORKSPACE,
+        [],
+        crate::workspace::FindDuplicates
+    ),
+    command!(
+        "collect_files",
+        WORKSPACE,
+        [],
+        crate::workspace::CollectFiles
+    ),
+    command!(
+        "organize_files",
+        WORKSPACE,
+        [],
+        crate::workspace::OrganizeFiles
+    ),
+    command!(
+        "export_directory",
+        WORKSPACE,
+        [],
+        crate::workspace::ExportDirectory
+    ),
+    command!("file_users", WORKSPACE, [], crate::workspace::FileUsers),
+    command!("new_word", WORKSPACE, [], crate::workspace::NewWordDocument),
+    command!(
+        "new_excel",
+        WORKSPACE,
+        [],
+        crate::workspace::NewExcelWorkbook
+    ),
+    command!("copy_names", WORKSPACE, [], crate::workspace::CopyFileNames),
+    command!(
+        "audit_folders",
+        WORKSPACE,
+        [],
+        crate::workspace::AuditFolders
+    ),
+    command!(
+        "audit_inventory",
+        WORKSPACE,
+        [],
+        crate::workspace::AuditInventory
+    ),
+    command!("audit_index", WORKSPACE, [], crate::workspace::IndexFiles),
+    command!(
+        "verify_checksums",
+        WORKSPACE,
+        [],
+        crate::workspace::VerifyChecksums
+    ),
+    command!(
+        "summarize_tags",
+        WORKSPACE,
+        [],
+        crate::workspace::SummarizeTags
+    ),
 ];
 
 pub(crate) fn find(id: &str) -> Option<&'static Command> {
@@ -614,6 +792,26 @@ const MOVES_FOCUS: &[&str] = &[
     "focus_computer_search",
     "global_search",
     "focus_other_pane",
+    "file_tools",
+    "sync_files",
+    "rename_rules",
+    "find_duplicates",
+    "collect_files",
+    "organize_files",
+    "export_directory",
+    "file_users",
+    "new_word",
+    "new_excel",
+    "copy_names",
+    "audit_folders",
+    "audit_inventory",
+    "audit_index",
+    "verify_checksums",
+    "summarize_tags",
+    "focus_pane_1",
+    "focus_pane_2",
+    "focus_pane_3",
+    "focus_pane_4",
     "show_shelf",
 ];
 
@@ -728,7 +926,12 @@ fn display_with(chord: &str, map: impl FnOnce(Keystroke) -> KeybindingKeystroke)
             out.push_str(name);
         }
     }
-    let mut chars = key.key().chars();
+    let name = match key.key() {
+        "numpadadd" => "Numpad +",
+        "numpadsubtract" => "Numpad -",
+        other => other,
+    };
+    let mut chars = name.chars();
     if let Some(first) = chars.next() {
         out.extend(first.to_uppercase());
         out.push_str(chars.as_str());
@@ -920,6 +1123,25 @@ pub(crate) fn palette_order(recent: &[String]) -> Vec<&'static Command> {
 }
 
 // --- Key map ---
+
+/// Apply the platform keyboard layout before binding keys such as Shift+2 or Shift+=.
+/// Windows sends these as symbols with the Shift modifier consumed.
+pub(crate) fn bind_mapped(
+    context: &str,
+    bindings: impl IntoIterator<Item = (&'static str, Box<dyn Action>)>,
+    cx: &mut App,
+) {
+    let context = KeyBindingContextPredicate::parse(context)
+        .ok()
+        .map(std::rc::Rc::new);
+    let bindings: Vec<_> = bindings
+        .into_iter()
+        .filter_map(|(keys, action)| {
+            KeyBinding::load(keys, action, context.clone(), false, None, cx).ok()
+        })
+        .collect();
+    cx.bind_keys(bindings);
+}
 
 /// Every default binding.
 pub(crate) fn bind_defaults(cx: &mut App) {
@@ -1201,6 +1423,8 @@ mod shifted_symbol_tests {
         assert_eq!(shown("alt-up"), "Alt+Up");
         assert_eq!(shown("ctrl--"), "Ctrl+-");
         assert_eq!(shown("ctrl-2"), "Ctrl+2");
+        assert_eq!(shown("ctrl-numpadadd"), "Ctrl+Numpad +");
+        assert_eq!(shown("ctrl-shift-numpadsubtract"), "Ctrl+Shift+Numpad -");
         assert_eq!(shown("f5"), "F5");
     }
 }

@@ -2933,6 +2933,168 @@ cmd.toggle_split:
   uk: Розділити на дві панелі або повернутися до однієї
   sk: Rozdeliť na dva panely alebo späť na jeden
   cs: Rozdělit na dva panely nebo zpět na jeden
+cmd.pane_single:
+  en: "Single pane"
+  zh-TW: "單一窗格"
+  zh-CN: "单屏"
+  de: "Ein Bereich"
+  es: "Un panel"
+  pt-BR: "Um painel"
+  ja: "単一ペイン"
+  ru: "Одна панель"
+  fr: "Un volet"
+  ko: "창 하나"
+  th: "บานหน้าต่างเดียว"
+  vi: "Một ngăn"
+  it: "Un riquadro"
+  pl: "Jedno okienko"
+  uk: "Одна панель"
+  sk: "Jeden panel"
+  cs: "Jeden panel"
+cmd.pane_columns:
+  en: "Two panes side by side"
+  zh-TW: "左右雙窗格"
+  zh-CN: "左右双屏"
+  de: "Zwei Bereiche nebeneinander"
+  es: "Dos paneles en paralelo"
+  pt-BR: "Dois painéis lado a lado"
+  ja: "左右に分割"
+  ru: "Две панели рядом"
+  fr: "Deux volets côte à côte"
+  ko: "좌우 두 창"
+  th: "สองบานหน้าต่างซ้ายขวา"
+  vi: "Hai ngăn cạnh nhau"
+  it: "Due riquadri affiancati"
+  pl: "Dwa okienka obok siebie"
+  uk: "Дві панелі поруч"
+  sk: "Dva panely vedľa seba"
+  cs: "Dva panely vedle sebe"
+cmd.pane_rows:
+  en: "Two panes stacked"
+  zh-TW: "上下雙窗格"
+  zh-CN: "上下双屏"
+  de: "Zwei Bereiche übereinander"
+  es: "Dos paneles apilados"
+  pt-BR: "Dois painéis empilhados"
+  ja: "上下に分割"
+  ru: "Две панели одна над другой"
+  fr: "Deux volets superposés"
+  ko: "상하 두 창"
+  th: "สองบานหน้าต่างบนล่าง"
+  vi: "Hai ngăn trên dưới"
+  it: "Due riquadri sovrapposti"
+  pl: "Dwa okienka jedno nad drugim"
+  uk: "Дві панелі одна над одною"
+  sk: "Dva panely nad sebou"
+  cs: "Dva panely nad sebou"
+cmd.pane_grid:
+  en: "Four panes in a grid"
+  zh-TW: "四窗格"
+  zh-CN: "田字四屏"
+  de: "Vier Bereiche im Raster"
+  es: "Cuatro paneles en cuadrícula"
+  pt-BR: "Quatro painéis em grade"
+  ja: "4 分割"
+  ru: "Четыре панели сеткой"
+  fr: "Quatre volets en grille"
+  ko: "네 창으로 분할"
+  th: "สี่บานหน้าต่างแบบตาราง"
+  vi: "Bốn ngăn dạng lưới"
+  it: "Quattro riquadri in griglia"
+  pl: "Cztery okienka w siatce"
+  uk: "Чотири панелі сіткою"
+  sk: "Štyri panely v mriežke"
+  cs: "Čtyři panely v mřížce"
+cmd.focus_pane_1:
+  en: "Switch to pane 1"
+  zh-TW: "切換至窗格 1"
+  zh-CN: "切换到窗格 1"
+  de: "Zu Bereich 1 wechseln"
+  es: "Ir al panel 1"
+  pt-BR: "Alternar para o painel 1"
+  ja: "ペイン 1 に切り替え"
+  ru: "Перейти к панели 1"
+  fr: "Passer au volet 1"
+  ko: "창 1(으)로 전환"
+  th: "สลับไปยังบานหน้าต่าง 1"
+  vi: "Chuyển sang ngăn 1"
+  it: "Passa al riquadro 1"
+  pl: "Przejdź do okienka 1"
+  uk: "Перейти до панелі 1"
+  sk: "Prejsť na panel 1"
+  cs: "Přejít na panel 1"
+cmd.focus_pane_2:
+  en: "Switch to pane 2"
+  zh-TW: "切換至窗格 2"
+  zh-CN: "切换到窗格 2"
+  de: "Zu Bereich 2 wechseln"
+  es: "Ir al panel 2"
+  pt-BR: "Alternar para o painel 2"
+  ja: "ペイン 2 に切り替え"
+  ru: "Перейти к панели 2"
+  fr: "Passer au volet 2"
+  ko: "창 2(으)로 전환"
+  th: "สลับไปยังบานหน้าต่าง 2"
+  vi: "Chuyển sang ngăn 2"
+  it: "Passa al riquadro 2"
+  pl: "Przejdź do okienka 2"
+  uk: "Перейти до панелі 2"
+  sk: "Prejsť na panel 2"
+  cs: "Přejít na panel 2"
+cmd.focus_pane_3:
+  en: "Switch to pane 3"
+  zh-TW: "切換至窗格 3"
+  zh-CN: "切换到窗格 3"
+  de: "Zu Bereich 3 wechseln"
+  es: "Ir al panel 3"
+  pt-BR: "Alternar para o painel 3"
+  ja: "ペイン 3 に切り替え"
+  ru: "Перейти к панели 3"
+  fr: "Passer au volet 3"
+  ko: "창 3(으)로 전환"
+  th: "สลับไปยังบานหน้าต่าง 3"
+  vi: "Chuyển sang ngăn 3"
+  it: "Passa al riquadro 3"
+  pl: "Przejdź do okienka 3"
+  uk: "Перейти до панелі 3"
+  sk: "Prejsť na panel 3"
+  cs: "Přejít na panel 3"
+cmd.focus_pane_4:
+  en: "Switch to pane 4"
+  zh-TW: "切換至窗格 4"
+  zh-CN: "切换到窗格 4"
+  de: "Zu Bereich 4 wechseln"
+  es: "Ir al panel 4"
+  pt-BR: "Alternar para o painel 4"
+  ja: "ペイン 4 に切り替え"
+  ru: "Перейти к панели 4"
+  fr: "Passer au volet 4"
+  ko: "창 4(으)로 전환"
+  th: "สลับไปยังบานหน้าต่าง 4"
+  vi: "Chuyển sang ngăn 4"
+  it: "Passa al riquadro 4"
+  pl: "Przejdź do okienka 4"
+  uk: "Перейти до панелі 4"
+  sk: "Prejsť na panel 4"
+  cs: "Přejít na panel 4"
+cmd.refresh_panes:
+  en: "Refresh all panes"
+  zh-TW: "重新整理所有窗格"
+  zh-CN: "刷新所有窗格"
+  de: "Alle Bereiche aktualisieren"
+  es: "Actualizar todos los paneles"
+  pt-BR: "Atualizar todos os painéis"
+  ja: "すべてのペインを更新"
+  ru: "Обновить все панели"
+  fr: "Actualiser tous les volets"
+  ko: "모든 창 새로 고침"
+  th: "รีเฟรชทุกบานหน้าต่าง"
+  vi: "Làm mới tất cả các ngăn"
+  it: "Aggiorna tutti i riquadri"
+  pl: "Odśwież wszystkie okienka"
+  uk: "Оновити всі панелі"
+  sk: "Obnoviť všetky panely"
+  cs: "Obnovit všechny panely"
 cmd.swap_panes:
   en: Swap the two panes
   zh-TW: 交換兩側窗格
@@ -4158,41 +4320,41 @@ cmd.focus_other_pane:
   sk: Prepnúť na druhý panel
   cs: Přepnout na druhý panel
 cmd.copy_to_peer:
-  en: Copy to the other pane
-  zh-TW: 複製到另一側窗格
-  zh-CN: 复制到另一侧窗格
-  de: In den anderen Bereich kopieren
-  es: Copiar al otro panel
-  pt-BR: Copiar para o outro painel
-  ja: もう一方のペインにコピー
-  ru: "Копировать в другую панель"
-  fr: "Copier vers l'autre volet"
-  ko: "다른 창으로 복사"
-  th: "คัดลอกไปยังบานหน้าต่างอีกด้าน"
-  vi: Sao chép sang ngăn kia
-  it: Copia nell’altro riquadro
-  pl: Kopiuj do drugiego okienka
-  uk: Копіювати до іншої панелі
-  sk: Kopírovať do druhého panela
-  cs: Kopírovat do druhého panelu
+  en: Copy to paired pane (same row in a grid)
+  zh-TW: 複製到配對窗格（四分割時為同一列）
+  zh-CN: 复制到配对窗格（四屏时为同一行）
+  de: In den zugehörigen Bereich kopieren (im Raster dieselbe Zeile)
+  es: Copiar al panel emparejado (misma fila en la cuadrícula)
+  pt-BR: Copiar para o painel pareado (mesma linha na grade)
+  ja: ペアのペインにコピー（4分割では同じ行）
+  ru: Копировать в парную панель (в сетке на той же строке)
+  fr: Copier vers le volet associé (même ligne dans la grille)
+  ko: 짝이 되는 창으로 복사 (격자에서는 같은 행)
+  th: คัดลอกไปยังบานหน้าต่างคู่กัน (แถวเดียวกันในมุมมองตาราง)
+  vi: Sao chép sang ngăn ghép đôi (cùng hàng trong lưới)
+  it: Copia nel riquadro abbinato (stessa riga nella griglia)
+  pl: Kopiuj do sparowanego panelu (w siatce w tym samym wierszu)
+  uk: Копіювати до парної панелі (у сітці в тому ж рядку)
+  sk: Kopírovať do párového panela (v mriežke v rovnakom riadku)
+  cs: Kopírovat do spárovaného panelu (v mřížce ve stejném řádku)
 cmd.move_to_peer:
-  en: Move to the other pane
-  zh-TW: 移動到另一側窗格
-  zh-CN: 移动到另一侧窗格
-  de: In den anderen Bereich verschieben
-  es: Mover al otro panel
-  pt-BR: Mover para o outro painel
-  ja: もう一方のペインに移動
-  ru: "Переместить в другую панель"
-  fr: "Déplacer vers l'autre volet"
-  ko: "다른 창으로 이동"
-  th: "ย้ายไปยังบานหน้าต่างอีกด้าน"
-  vi: Di chuyển sang ngăn kia
-  it: Sposta nell’altro riquadro
-  pl: Przenieś do drugiego okienka
-  uk: Перемістити до іншої панелі
-  sk: Presunúť do druhého panela
-  cs: Přesunout do druhého panelu
+  en: Move to paired pane (same row in a grid)
+  zh-TW: 移動到配對窗格（四分割時為同一列）
+  zh-CN: 移动到配对窗格（四屏时为同一行）
+  de: In den zugehörigen Bereich verschieben (im Raster dieselbe Zeile)
+  es: Mover al panel emparejado (misma fila en la cuadrícula)
+  pt-BR: Mover para o painel pareado (mesma linha na grade)
+  ja: ペアのペインに移動（4分割では同じ行）
+  ru: Переместить в парную панель (в сетке на той же строке)
+  fr: Déplacer vers le volet associé (même ligne dans la grille)
+  ko: 짝이 되는 창으로 이동 (격자에서는 같은 행)
+  th: ย้ายไปยังบานหน้าต่างคู่กัน (แถวเดียวกันในมุมมองตาราง)
+  vi: Di chuyển sang ngăn ghép đôi (cùng hàng trong lưới)
+  it: Sposta nel riquadro abbinato (stessa riga nella griglia)
+  pl: Przenieś do sparowanego panelu (w siatce w tym samym wierszu)
+  uk: Перемістити до парної панелі (у сітці в тому ж рядку)
+  sk: Presunúť do párového panela (v mriežke v rovnakom riadku)
+  cs: Přesunout do spárovaného panelu (v mřížce ve stejném řádku)
 # ─── Arranging the window's regions (layout.rs): the navigation group, the pane bar, the sidebar
 layout.back:
   en: "Back"

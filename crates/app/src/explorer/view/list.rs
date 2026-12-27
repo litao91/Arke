@@ -385,6 +385,7 @@ impl Explorer {
                 None => d.w_full(),
             })
             .h(height)
+            .text_size(theme::fs_14() * self.file_scale())
             .flex()
             .items_center()
             .pl(layout::row_pad_l())
@@ -593,7 +594,14 @@ impl Explorer {
         let visible = names_in(&entries, range.clone());
         let flash = self.copy_flash_flags(&visible, cx);
         let images = self.media_for(&entries, range.clone(), false, cx);
-        let marks = self.marks(&entries, &visible, range.clone(), images, theme::icon(), cx);
+        let marks = self.marks(
+            &entries,
+            &visible,
+            range.clone(),
+            images,
+            self.file_icon(),
+            cx,
+        );
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
@@ -635,8 +643,8 @@ impl Explorer {
                                 entry,
                                 decor.visual(
                                     entry,
-                                    theme::icon(),
-                                    theme::icon(),
+                                    self.file_icon(),
+                                    self.file_icon(),
                                     self.measured.ui_scale,
                                 ),
                                 cx,
@@ -688,7 +696,7 @@ impl Explorer {
             let tile = self.tile();
             (tile.icon, tile.image)
         } else {
-            (theme::icon(), theme::icon())
+            (self.file_icon(), self.file_icon())
         };
         let source_px =
             |side| crate::media::icon_source_px(f32::from(side), self.measured.ui_scale);
@@ -909,6 +917,7 @@ impl Explorer {
     /// A tile's name (two lines at most) in the middle, `tag` before it, or its rename box: the
     /// whole name on as many lines as it takes, over the tiles below (#982).
     fn tile_label(
+        &self,
         ix: usize,
         entry: &Entry,
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
@@ -946,7 +955,7 @@ impl Explorer {
             // Two lines can't fit (long name with no break points): ellipsize the second line
             // rather than clipping the sides.
             .text_ellipsis()
-            .text_size(theme::fs_12())
+            .text_size(theme::fs_12() * self.file_scale())
             .when(tagged, |mut name| {
                 // The tag may stand out into the tile's margin.
                 name.style().overflow.x = Some(Overflow::Visible);
@@ -1085,7 +1094,7 @@ impl Explorer {
                         let play = self.play_mark(entry, decor.picture(), tile);
                         let shown = decor.name_text();
                         let tag = Self::tile_tag(&decor, tile.image);
-                        let label = Self::tile_label(ix, entry, rename_input, shown, tag, cx);
+                        let label = self.tile_label(ix, entry, rename_input, shown, tag, cx);
                         let corner = self.corner_marks(ix, entry, &decor, None);
                         let check = self.tile_check(ix, is_selected, cx);
                         let drops = (self.drop_dir(ix), self.drop_program(ix, cx));

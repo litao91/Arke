@@ -42,7 +42,7 @@ pub(crate) fn unpack(packed: &[u8]) -> String {
     let mut text = String::new();
     if let Err(err) = flate2::read::ZlibDecoder::new(packed).read_to_string(&mut text) {
         // Packed by this build and part of the exe: only a damaged exe gets here.
-        log::error!("a text built into Arke can't be unpacked: {err}");
+        log::error!("a text built into Carol's Explorer can't be unpacked: {err}");
     }
     text
 }

@@ -87,6 +87,27 @@ impl Explorer {
         }
     }
 
+    /// In display order, omitting rows hidden by a filter. A single Ctrl+click in each
+    /// pane can use its cursor directly, even in folders with hundreds of thousands of
+    /// entries. Verify the name because sorting and Ctrl+arrows can move the cursor.
+    pub(super) fn selected_entries_in<'a>(
+        &'a self,
+        rows: &'a [Entry],
+    ) -> impl Iterator<Item = &'a Entry> {
+        let count = self.selection.len();
+        let rows = if count == 1
+            && let Some(entry) = self.cursor.and_then(|i| rows.get(i))
+            && self.selection.contains(&entry.name)
+        {
+            std::slice::from_ref(entry)
+        } else {
+            rows
+        };
+        rows.iter()
+            .filter(|entry| self.selection.contains(&entry.name))
+            .take(count)
+    }
+
     pub(crate) fn select_index(&mut self, ix: usize, cx: &mut Context<Self>) {
         // While renaming, arrow keys belong to the input.
         if self.renaming.is_some() {
@@ -97,6 +118,7 @@ impl Explorer {
             return;
         }
         let ix = ix.min(len - 1);
+        self.begin_pane_pick(false, cx);
         if self.search.mode {
             self.search_select_only(ix);
             let row = self.search_row_of(ix);
@@ -121,6 +143,7 @@ impl Explorer {
         if self.renaming.is_some() {
             return;
         }
+        self.begin_pane_pick(false, cx);
         if self.search.mode {
             self.search_extend(ix, cx);
             return;
@@ -291,16 +314,29 @@ impl Explorer {
     /// Split panes are half width, so outside compact density their rows are tighter than the
     /// density's.
     pub(crate) fn row_height(&self) -> Pixels {
-        match self.display.density {
+        let base = match self.display.density {
             Density::Compact => theme::h_row_compact(),
             _ if self.pane.split => theme::h_row_tight(),
             Density::Standard => theme::h_row(),
             Density::Comfortable => theme::h_row_comfortable(),
+        };
+        (base * self.file_scale()).max(theme::icon())
+    }
+
+    fn list_height(&self, window: &Window) -> Pixels {
+        if (self.pane.height.is_some() || self.pane.drives)
+            && self.list_bounds.get().size.height > Pixels::ZERO
+        {
+            return self.list_bounds.get().size.height;
         }
+        self.pane
+            .height
+            .unwrap_or_else(|| window.viewport_size().height)
+            - Self::list_chrome()
     }
 
     pub(super) fn page_rows(&self, window: &Window) -> usize {
-        let height: Pixels = window.viewport_size().height - Self::list_chrome();
+        let height: Pixels = self.list_height(window);
         ((height / self.row_height()).floor() as usize).max(1)
     }
 
@@ -340,8 +376,7 @@ impl Explorer {
         // Grid view: up/down moves a whole row; page moves a screen of rows.
         let (stride, page) = if self.grid_active() {
             let cols = self.measured.grid_cols.max(1);
-            let rows =
-                ((window.viewport_size().height - Self::list_chrome()) / self.tile().h).floor();
+            let rows = ((self.list_height(window)) / self.tile().h).floor();
             (cols, (rows as usize).max(1) * cols)
         } else {
             (1, self.page_rows(window))
@@ -550,7 +585,12 @@ impl Explorer {
         self.cursor_step(Step::Last, w, cx);
     }
 
-    pub(super) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn select_all(
+        &mut self,
+        _: &SelectAll,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Quick Look covers the list: its text is what is meant (#2450). Without any, the key is
         // the list's as before. The pane's text stays the mouse's, and gives Ctrl+C back.
         if self.quick_look.open {
@@ -564,6 +604,7 @@ impl Explorer {
             self.preview
                 .update(cx, |preview, cx| preview.drop_pane_selection(cx));
         }
+        self.begin_pane_pick(window.modifiers().control, cx);
         if self.search.mode {
             self.search_select_all();
             cx.notify();
@@ -583,6 +624,7 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.begin_pane_pick(false, cx);
         if self.search.mode {
             if let Some(keys) = self.search_keys() {
                 self.search_pick.picked = true;
@@ -601,12 +643,13 @@ impl Explorer {
     pub(super) fn toggle_cursor(
         &mut self,
         _: &ToggleCursor,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.stick_selected(cx) {
             return;
         }
+        self.begin_pane_pick(window.modifiers().control, cx);
         if self.search.mode {
             self.search_toggle_cursor();
             cx.notify();
@@ -662,6 +705,7 @@ impl Explorer {
             self.toggle_quick_look(cx);
             return;
         }
+        self.begin_pane_pick(false, cx);
         if self.query.is_empty() && self.shows_shelf() {
             self.search_check_all(false);
         } else if !self.query.is_empty() || self.search.mode {
@@ -884,7 +928,10 @@ impl Explorer {
                 log::info!("open {}: program checked in {checked:?}", path.display());
             }
             if arke {
-                log::info!("{} opens with Arke: not handed to Windows", path.display());
+                log::info!(
+                    "{} opens with Carol's Explorer: not handed to Windows",
+                    path.display()
+                );
                 let error = crate::shell::ShellError::OpensWithArke;
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
                 return;
@@ -982,6 +1029,7 @@ impl Explorer {
             self.press.row = true;
             return;
         }
+        self.begin_pane_pick(event.modifiers.control, cx);
         let list_was_focused = self.list_focus.is_focused(window);
         let on_name = self.press.name.take() == Some(ix);
         let on_location = self.take_location_press(ix);
