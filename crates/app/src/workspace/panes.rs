@@ -13,12 +13,15 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::sides::Spot;
+mod columns;
+
+use super::sides::{Shown, Spot};
 use super::{DraggedTab, Tab, Workspace};
-use crate::explorer::{Explorer, PaneInfo};
+use crate::explorer::{Explorer, PaneInfo, SharedPreview};
 use crate::settings::PaneLayout;
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
+use columns::Columns;
 
 /// Minimum width of each side in dual pane.
 fn pane_min() -> gpui::Pixels {
@@ -294,9 +297,38 @@ impl Workspace {
         cx.notify();
     }
 
+    fn pane_columns(&self, drawn: Shown) -> Columns {
+        match drawn.layout {
+            PaneLayout::Single | PaneLayout::Rows => Columns::new(1, None, 0.),
+            PaneLayout::Columns | PaneLayout::Grid => {
+                Columns::new(2, Some([self.drawn_ratio(), 1., 1.]), 0.)
+            }
+            PaneLayout::FourColumns => {
+                let saved = self.pair().and_then(|p| p.grid?.column_splits);
+                let min = theme::scaled_px(190.) / self.panes_width_hint().max(px(1.));
+                Columns::new(drawn.spots().count(), saved, min)
+            }
+        }
+    }
+
     /// Before paint, give every visible explorer its own geometry, peer and focus state.
     pub(super) fn sync_panes(&mut self, cx: &mut Context<Self>) {
         let shown = self.shown();
+        // Selecting belongs to one split. Changing tabs or returning to one pane
+        // must not turn plain clicks in an unrelated folder into toggles.
+        if let Some(owner) = self.pane_tools.selecting {
+            let available = self.pane_height;
+            self.pane_height = (available - self.pane_tools.selection_height()).max(px(1.));
+            let now = self.drawn();
+            if !now.is_split()
+                || now
+                    .get(0)
+                    .is_none_or(|s| self.view_at(s).entity_id() != owner)
+            {
+                self.pane_tools.selecting = None;
+                self.pane_height = available;
+            }
+        }
         let drawn = self.drawn();
         let split = drawn.is_split();
         let in_use = shown.active();
@@ -305,45 +337,52 @@ impl Workspace {
             .map(|spot| self.view_at(spot).clone())
             .collect();
         let covered = |i: usize| self.page_icon(views[i].entity_id()).is_some();
-        let ratio = self.drawn_ratio();
+        let columns = self.pane_columns(drawn);
         let syncable = self.pair_syncable();
         let pair = self.pair();
         let synced = syncable && pair.is_some_and(|p| p.synced);
         let comparing = pair.is_some_and(|p| p.compare.is_some());
-        // One preview on the right follows the active folder in either row. The widest
-        // requirement in each column determines how much room that column must keep.
+        // In four-pane layouts the other columns temporarily make room for the
+        // viewer. Never replace lists with an empty side preview or while the
+        // user is checking files in them. Space can still preview a checked file.
         let active = self.active_view().read(cx);
-        let columns = drawn.layout.columns();
-        let shared =
-            if split && !covered(in_use) && active.display.preview_pane && !active.columns_active()
-            {
-                let widths = |measure: fn(&Explorer) -> gpui::Pixels| {
-                    let mut widths = [px(0.); 2];
-                    for (i, view) in views.iter().enumerate() {
-                        let w = measure(view.read(cx));
-                        if !columns || (i == 2 && views.len() == 3) {
-                            // A full-width row needs its minimum only once across the two shares.
-                            widths[0] = widths[0].max(w * ratio);
-                            widths[1] = widths[1].max(w * (1. - ratio));
-                        } else {
-                            widths[i % 2] = widths[i % 2].max(w);
-                        }
-                    }
-                    widths
-                };
+        let shared = if !split || covered(in_use) {
+            None
+        } else {
+            let side = active.display.preview_pane && !active.columns_active();
+            if matches!(drawn.layout, PaneLayout::Grid | PaneLayout::FourColumns) {
+                let show = active.quick_look.open
+                    || (side
+                        && self.pane_tools.selecting.is_none()
+                        && !active.in_pane_pick()
+                        && active.has_preview_selection());
+                show.then(|| {
+                    SharedPreview::docked(self.panes_width_hint(), self.pane_height, columns.count)
+                })
+            } else if side {
+                let lists = views.iter().enumerate().map(|(i, view)| {
+                    let pane = view.read(cx);
+                    (
+                        columns.cell(i, views.len()).0,
+                        pane.bare_list_width(),
+                        pane.comfy_list_width(),
+                    )
+                });
                 crate::explorer::shared_preview(
                     self.last_viewport_width,
                     self.panes_width_hint(),
-                    ratio,
-                    widths(Explorer::bare_list_width),
-                    widths(Explorer::comfy_list_width),
+                    lists,
                     crate::prefs::preview_width(),
                     crate::prefs::preview_room(),
                 )
             } else {
                 None
-            };
-        let reserve = shared.map_or(px(0.), crate::explorer::SharedPreview::reserve);
+            }
+        };
+        let docked = shared.and_then(SharedPreview::dock_size).is_some();
+        let reserve = shared.map_or(px(0.), SharedPreview::reserve);
+        let rows = drawn.layout.rows()
+            && (!docked || drawn.get(in_use % columns.count + columns.count).is_some());
         let row_ratio = self.drawn_row_ratio();
         let zooms = crate::settings::SettingsStore::global(cx)
             .read(cx)
@@ -361,11 +400,11 @@ impl Workspace {
                     }
                     views[i].read(cx).current_path()
                 });
+        let (mut selected, mut contributors) = (0, 0);
         for (i, view) in views.iter().enumerate() {
-            let left = columns && i % 2 == 0 && i + 1 < views.len();
-            let right = columns && i % 2 == 1;
-            let height = drawn.layout.rows().then(|| {
-                let first = if columns { i < 2 } else { i == 0 };
+            let (share, trailing) = columns.cell(i, views.len());
+            let height = rows.then(|| {
+                let first = i < columns.count;
                 self.pane_height * if first { row_ratio } else { 1. - row_ratio }
             });
             let slot = shown.layout.slots()[i];
@@ -373,6 +412,7 @@ impl Workspace {
                 slot,
                 zoom: zooms[slot].clamp(70, 180),
                 split,
+                selecting: self.pane_tools.selecting.is_some() && !covered(i),
                 beside: shown.is_split(),
                 drives: self.pane_tools.drives,
                 tools_width: self.pane_tools.width(),
@@ -382,20 +422,25 @@ impl Workspace {
                 syncable,
                 comparing: comparing && i < 2,
                 pair_toggles: shown.is_split() && i == if split { 1 } else { in_use },
-                share: if left {
-                    ratio
-                } else if right {
-                    1. - ratio
-                } else {
-                    1.
-                },
+                share: if docked { 1. } else { share },
                 height,
                 reserve,
-                trailing: shared.is_some() && !left,
+                trailing: shared.is_some() && !docked && trailing,
                 preview_host: shared.filter(|_| i == in_use),
             };
-            view.update(cx, |e, cx| e.set_pane_info(info, cx));
+            // Read the list's counters while already visiting each pane. Keep path
+            // construction and deduplication out of the render loop.
+            let count = view.update(cx, |e, cx| {
+                e.set_pane_info(info, cx);
+                e.pane_pick_count()
+            });
+            if split && count > 0 && !covered(i) {
+                selected += count;
+                contributors += 1;
+            }
         }
+        self.pane_tools.selection = (contributors > 1 || self.pane_tools.selecting.is_some())
+            .then_some((selected, contributors));
         self.shared_preview = shared;
         self.note_panes_drawn(cx);
     }
@@ -472,6 +517,14 @@ impl Workspace {
             - reserve
             - self.pane_tools.width();
         let ratio = (x - theme::sidebar_width() - self.pane_tools.left()) / width.max(px(1.));
+        let drawn = self.drawn();
+        if drawn.layout == PaneLayout::FourColumns {
+            if let Some(index) = self.dividers.panes {
+                let cuts = self.pane_columns(drawn).moved(index, ratio);
+                self.set_column_splits(Some(cuts), cx);
+            }
+            return;
+        }
         let minimum = if self.pair().is_some_and(|pair| pair.grid.is_some()) {
             super::sides::side_min()
         } else {
@@ -484,6 +537,15 @@ impl Workspace {
     fn set_ratio(&mut self, ratio: f32, cx: &mut Context<Self>) {
         if let Some(pair) = self.pair_mut() {
             pair.ratio = ratio;
+            cx.notify();
+        }
+    }
+
+    fn set_column_splits(&mut self, cuts: Option<[f32; 3]>, cx: &mut Context<Self>) {
+        if let Some(grid) = self.pair_mut().and_then(|pair| pair.grid.as_mut())
+            && grid.column_splits != cuts
+        {
+            grid.column_splits = cuts;
             cx.notify();
         }
     }
@@ -526,6 +588,7 @@ impl Workspace {
             .h_full()
             .children(title_row)
             .children(self.tab_strip_under_bar(window, cx))
+            .children(self.pane_selection_bar(cx))
             .child(self.with_quick_tools(self.render_pane_area(window, cx), cx))
             .into_any_element()
     }
@@ -542,12 +605,17 @@ impl Workspace {
                 .into_any_element();
         }
         let gap = theme::paper_gap();
+        let docked = self
+            .shared_preview
+            .and_then(SharedPreview::dock_size)
+            .is_some();
         let shared = self.shared_preview.and_then(|shared| {
             let host = self.active_view().clone();
             let preview = host.update(cx, |e, cx| e.render_shared_preview(window, cx))?;
             Some(
                 div()
                     .absolute()
+                    .when(docked, |d| d.debug_selector(|| "pane-large-preview".into()))
                     .top_0()
                     .bottom(gap)
                     .right(gap)
@@ -555,8 +623,10 @@ impl Workspace {
                     .child(preview),
             )
         });
-        let rows = drawn.layout.rows();
-        let columns = drawn.layout.columns();
+        let columns = self.pane_columns(drawn);
+        let total = drawn.spots().count();
+        let reserve = self.shared_preview.map_or(px(0.), SharedPreview::reserve);
+        let lists_width = self.panes_width_hint() - reserve;
         let mut area = div()
             .relative()
             .flex()
@@ -565,23 +635,37 @@ impl Workspace {
             .min_h_0()
             .min_w_0()
             .w_full();
-        let cells = if columns { 2 } else { 1 };
-        let mut spots = drawn.spots().enumerate().peekable();
+        // Keep the active column on the left, including its other row in the grid.
+        // The underlying slots, paths, selection and saved split positions stay put.
+        let across = if docked { 1 } else { columns.count };
+        let mut spots = drawn
+            .spots()
+            .enumerate()
+            .filter(|(i, _)| !docked || i % columns.count == drawn.active() % columns.count)
+            .peekable();
+        let mut rows = false;
         while spots.peek().is_some() {
             let mut row = div().flex().w_full().min_h_0();
-            for (i, spot) in spots.by_ref().take(cells) {
+            for (i, spot) in spots.by_ref().take(across) {
                 let pane = self
                     .render_home_side(i, spot, window, cx)
                     .unwrap_or_else(|| self.view_at(spot).clone().into_any_element());
-                let left = columns && i % 2 == 0 && drawn.get(i + 1).is_some();
-                let cell = if left {
-                    div().h_full().w(self.divider_at()).flex_none().child(pane)
-                } else {
+                let (share, trailing) = columns.cell(i, total);
+                let cell = if docked {
+                    div().h_full().w(lists_width).flex_none().child(pane)
+                } else if trailing {
                     self.render_split_right(self.view_at(spot).entity_id(), pane, window)
+                } else {
+                    div()
+                        .h_full()
+                        .w(lists_width * share)
+                        .flex_none()
+                        .child(pane)
                 };
                 row = row.child(cell.debug_selector(move || format!("pane-cell-{i}")));
             }
             if spots.peek().is_some() {
+                rows = true;
                 area = area.child(row.flex_none().h(gpui::relative(self.drawn_row_ratio())));
             } else {
                 area = area.child(row.flex_1());
@@ -589,36 +673,39 @@ impl Workspace {
         }
         // Each divider is a single target across the grid. Put the grips away from the
         // intersection so neither covers the other one's hit area.
-        if columns {
+        for index in 0..across - 1 {
             let gutter = div()
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .left(self.divider_at())
+                .left(lists_width * columns.divider(index))
                 .w(px(0.))
                 .when(rows && drawn.get(3).is_none(), |d| {
                     d.h(gpui::relative(self.drawn_row_ratio()))
                 })
-                .child(self.column_handle(rows && drawn.get(3).is_some(), cx));
+                .child(self.column_handle(index, rows && drawn.get(3).is_some(), cx));
             area = area.child(gutter);
         }
         if rows {
-            let reserve = self
-                .shared_preview
-                .map_or(px(0.), crate::explorer::SharedPreview::reserve);
             let gutter = div()
                 .absolute()
                 .left_0()
                 .right(reserve + gap)
                 .top(gpui::relative(self.drawn_row_ratio()))
                 .h(px(0.))
-                .child(self.row_handle(columns, cx));
+                .child(self.row_handle(across > 1, cx));
             area = area.child(gutter);
         }
         area.children(shared).into_any_element()
     }
 
-    fn column_handle(&self, grid: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn column_handle(
+        &self,
+        index: usize,
+        grid: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let id = ["pane-gutter", "pane-gutter-2", "pane-gutter-3"][index];
         let gap = theme::paper_gap();
         let hit = div()
             .absolute()
@@ -637,24 +724,31 @@ impl Workspace {
             .h(theme::s_32() + theme::s_8())
             .rounded(theme::R_FULL)
             .bg(theme::line_strong());
-        Splitter::new("pane-gutter", gpui::CursorStyle::ResizeColumn)
+        Splitter::new(id, gpui::CursorStyle::ResizeColumn)
             .round(true)
-            .dragging(self.dividers.panes)
-            .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.dividers.panes = true;
+            .dragging(self.dividers.panes == Some(index))
+            .on_start(cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                this.dividers.panes = Some(index);
                 cx.notify();
             }))
-            .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| this.set_ratio(0.5, cx)))
+            .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                if this.drawn().layout == PaneLayout::FourColumns {
+                    this.set_column_splits(None, cx);
+                } else {
+                    this.set_ratio(0.5, cx);
+                }
+            }))
             .on_drag(cx.listener(|this, e: &MouseMoveEvent, window, cx| {
                 this.drag_pane_gutter(e.position.x, window, cx);
             }))
-            .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
-                if std::mem::take(&mut this.dividers.panes) {
+            .on_end(cx.listener(move |this, _: &DragEnd, _, cx| {
+                if this.dividers.panes == Some(index) {
+                    this.dividers.panes = None;
                     cx.notify();
                 }
             }))
             .render(hit, pill)
-            .debug_selector(|| "pane-gutter".into())
+            .debug_selector(move || id.into())
     }
 
     fn row_handle(&self, grid: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -685,8 +779,11 @@ impl Workspace {
             }))
             .on_drag(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
                 let height = this.pane_height.max(px(1.));
-                let ratio =
-                    (e.position.y - Self::top_rows_height(cx) - this.pane_tools.top()) / height;
+                let ratio = (e.position.y
+                    - Self::top_rows_height(cx)
+                    - this.pane_tools.top()
+                    - this.pane_tools.selection_height())
+                    / height;
                 this.set_row_ratio(ratio, cx);
             }))
             .on_end(cx.listener(|this, _: &DragEnd, _, cx| {

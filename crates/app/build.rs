@@ -251,7 +251,7 @@ fn pictures(manifest: &Path, channel: &str) {
 /// the delay-load name table, so their first call crashed (opening a mapped network drive).
 /// - Optional ones that a stripped install can lack: `uiautomationcore.dll` (checked where GPUI
 ///   sets up accessibility, `third_party/gpui-pre-windows`), `winhttp.dll`, `mpr.dll`,
-///   `netapi32.dll`, `cldapi.dll` and `rstrtmgr.dll`. Their callers ask
+///   `netapi32.dll`, `cldapi.dll`, `windows.data.pdf.dll` and `rstrtmgr.dll`. Their callers ask
 ///   `win_dll::system_dll` first and turn the feature off when it is missing.
 const DELAY_LOADED: &[&str] = &[
     "d3d11.dll",
@@ -268,6 +268,7 @@ const DELAY_LOADED: &[&str] = &[
     "netapi32.dll",
     "mpr.dll",
     "cldapi.dll",
+    "windows.data.pdf.dll",
     "crypt32.dll",
     "secur32.dll",
     "comctl32.dll",

@@ -199,11 +199,12 @@ impl Explorer {
         } else {
             return None;
         };
-        Some(layout::columns(
-            self.measured.pane_width - layout::list_chrome(),
-            self.col_user_width(Col::Name).or(held_name),
-            &others,
-        ))
+        let room = self.measured.pane_width - layout::list_chrome();
+        let mut name = self.col_user_width(Col::Name).or(held_name);
+        if name.is_none() && self.pane.targets.large_preview() && !self.search.mode {
+            name = layout::narrow_pane_name(room, &others);
+        }
+        Some(layout::columns(room, name, &others))
     }
 
     /// Width of `col` as laid out now (Name's follows the pane until the user sizes it).
@@ -398,7 +399,7 @@ impl Explorer {
                 .flex()
                 .items_center()
                 .gap(layout::col_gap())
-                .when(self.display.show_checkboxes, |d| {
+                .when(self.show_item_checks(), |d| {
                     d.child(self.header_checkbox(cx))
                 })
                 .child(div().w(self.name_lead_width()).flex_none())
@@ -664,7 +665,7 @@ impl Explorer {
     /// chevron at `depth`, and the icon, each with its gap.
     pub(super) fn name_lead(&self, depth: Option<u16>) -> Pixels {
         let mut w = self.file_icon() + layout::col_gap();
-        if self.display.show_checkboxes {
+        if self.show_item_checks() {
             w += theme::icon() + layout::col_gap();
         }
         if let Some(depth) = depth {

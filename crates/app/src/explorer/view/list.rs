@@ -622,8 +622,7 @@ impl Explorer {
                 let is_selected = self.selection.contains(&entry.name);
                 let is_cursor = cursor == Some(ix) && !(single && is_selected);
                 let check = self
-                    .display
-                    .show_checkboxes
+                    .show_item_checks()
                     .then(|| self.item_checkbox(ix, is_selected, cx));
                 // Where an input method's composition shows (`list_ime.rs`).
                 let ime_anchor = (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
@@ -979,7 +978,7 @@ impl Explorer {
         is_selected: bool,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        self.display.show_checkboxes.then(|| {
+        self.show_item_checks().then(|| {
             div()
                 .absolute()
                 .top(theme::s_6())
@@ -1697,8 +1696,7 @@ impl Explorer {
         // As in a folder's rows: no ring when the cursor is the only selected item.
         let is_cursor = cursor == Some(ix) && !(is_selected && self.search_selected_count() <= 1);
         let check = self
-            .display
-            .show_checkboxes
+            .show_item_checks()
             .then(|| self.item_checkbox(ix, is_selected, cx));
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {

@@ -457,7 +457,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut icons = self.tab_icons(tab, cx);
-        let grid = tab.layout == crate::settings::PaneLayout::Grid;
+        let grid = tab.layout.slots().len() > 2;
         tab.layout
             .slots()
             .iter()

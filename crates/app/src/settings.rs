@@ -492,6 +492,7 @@ pub(crate) enum PaneLayout {
     Columns,
     Rows,
     Grid,
+    FourColumns,
 }
 
 impl PaneLayout {
@@ -501,12 +502,12 @@ impl PaneLayout {
             Self::Single => &[0],
             Self::Columns => &[0, 1],
             Self::Rows => &[0, 2],
-            Self::Grid => &[0, 1, 2, 3],
+            Self::Grid | Self::FourColumns => &[0, 1, 2, 3],
         }
     }
 
     pub(crate) const fn columns(self) -> bool {
-        matches!(self, Self::Columns | Self::Grid)
+        matches!(self, Self::Columns | Self::Grid | Self::FourColumns)
     }
 
     pub(crate) const fn rows(self) -> bool {
@@ -515,12 +516,16 @@ impl PaneLayout {
 }
 
 /// A tab managed by the layout switcher. Its other folders stay open when changing layouts.
-/// The column divider is the tab's existing `ratio`.
+/// The two-column divider is the tab's existing `ratio`. Four columns have their own edges.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct PaneGrid {
     pub(crate) layout: PaneLayout,
     #[serde(default = "half")]
     pub(crate) row_ratio: f32,
+    /// Positions measured from the left, as fractions of the available list width.
+    /// None gives equal columns, including after closing one of the four.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) column_splits: Option<[f32; 3]>,
 }
 
 /// The layout to carry to a new window. Its folders still come from the user's startup

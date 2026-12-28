@@ -416,7 +416,11 @@ impl Explorer {
                     tools.push(self.bar_item(Item::Compare, compare, cx));
                 }
                 Item::Preview if shown => {
-                    let preview = preview_button(self.display.preview_pane, cx);
+                    let preview = preview_button(
+                        self.display.preview_pane
+                            || (self.pane.docked_preview() && self.quick_look.open),
+                        cx,
+                    );
                     tools.push(self.bar_item(Item::Preview, preview, cx));
                 }
                 Item::Split if shown => {
@@ -1311,7 +1315,13 @@ fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + us
         .into_div()
         .toolbar_button(
             "toggle-preview",
-            cx.listener(move |_, _: &ClickEvent, _, cx| {
+            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                // Space may already own the dock. Otherwise this button always
+                // toggles the regular preview, irrespective of selection order.
+                if this.pane.docked_preview() && this.quick_look.open {
+                    this.close_quick_look(cx);
+                    return;
+                }
                 SettingsStore::global(cx)
                     .update(cx, |s, cx| s.update(|st| st.preview_pane = !on, cx));
             }),

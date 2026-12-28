@@ -4512,7 +4512,7 @@ impl Explorer {
     /// Selects items that just arrived in this folder (a copy or move from either pane), like a
     /// paste does, and scrolls to them. Names not listed yet are picked up when they appear.
     pub(crate) fn select_arrived(&mut self, names: Vec<Arc<str>>, cx: &mut Context<Self>) {
-        self.begin_pane_pick(false, cx);
+        self.end_pane_pick(cx);
         self.selection = Selection::default();
         self.selection.select_names(names);
         self.scroll_to_cursor = Some(ScrollStrategy::Nearest);

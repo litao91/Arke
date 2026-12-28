@@ -66,6 +66,10 @@ pub(crate) fn check_box(state: Check, visible: bool) -> gpui::Div {
 }
 
 impl Explorer {
+    pub(super) const fn show_item_checks(&self) -> bool {
+        self.pane.selecting || self.display.show_checkboxes
+    }
+
     /// Group name for the row (or cell) so the box shows on hover.
     pub(super) fn check_group(ix: usize) -> SharedString {
         SharedString::from(format!("item-{ix}"))
@@ -93,7 +97,7 @@ impl Explorer {
             .m(px(-2.))
             .cursor_pointer()
             .child(
-                check_box(state, picking)
+                check_box(state, self.pane.selecting || picking)
                     .debug_selector(move || format!("item-check-{ix}"))
                     .group_hover(Self::check_group(ix), gpui::Styled::visible),
             )
@@ -103,9 +107,15 @@ impl Explorer {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
+                    this.activate_on_press(cx);
                     window.focus(&this.list_focus, cx);
-                    this.begin_pane_pick(event.modifiers.control, cx);
-                    this.toggle_checked(ix, cx);
+                    // An item checkbox toggles the row just like Ctrl+click.
+                    this.begin_pane_pick(true, cx);
+                    if this.pane.selecting && event.modifiers.shift {
+                        this.extend_index(ix, cx);
+                    } else {
+                        this.toggle_checked(ix, cx);
+                    }
                 }),
             )
             .into_any_element()
@@ -156,6 +166,7 @@ impl Explorer {
                 cx.listener(
                     move |this, event: &MouseDownEvent, window: &mut Window, cx| {
                         cx.stop_propagation();
+                        this.activate_on_press(cx);
                         window.focus(&this.list_focus, cx);
                         this.begin_pane_pick(event.modifiers.control, cx);
                         if this.search.mode {

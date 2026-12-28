@@ -440,6 +440,16 @@ pub(crate) struct PaneEdge {
 }
 
 impl Explorer {
+    /// Only give the pinned preview other columns when it has something to show.
+    /// Do not build any paths or enumerate the list during layout.
+    pub(crate) fn has_preview_selection(&self) -> bool {
+        if self.search.mode {
+            self.search_selected_count() > 0
+        } else {
+            !self.selection.is_empty()
+        }
+    }
+
     /// The item to preview: the cursor item when it's selected, otherwise the only selected item.
     /// With nothing selected (Esc, a click on empty space, back from another folder) there's
     /// nothing to preview, even though the keyboard cursor still rests on an item; showing it
@@ -480,6 +490,10 @@ impl Explorer {
     fn preview_props(&self) -> PreviewProps {
         PreviewProps {
             look_open: self.quick_look.open,
+            look_dock: self
+                .pane
+                .preview_host
+                .and_then(super::SharedPreview::dock_size),
             look_leaving: self
                 .quick_look
                 .closing
@@ -900,6 +914,11 @@ impl Explorer {
         self.quick_look.open = !self.quick_look.open;
         if self.quick_look.open {
             self.quick_look.closing = None;
+        } else if self.pane.docked_preview() {
+            // The lists return immediately. Never animate a docked viewer as a
+            // floating window over their restored positions.
+            self.quick_look.closing = None;
+            self.after_quick_look(cx);
         } else {
             crate::motion::Leaving::start(self, (), |this| &mut this.quick_look.closing, cx);
             if self.quick_look.closing.is_some() {
@@ -930,7 +949,7 @@ impl Explorer {
     }
 
     /// Closes Quick Look if it's open (navigation, window deactivation, nothing left to show).
-    pub(super) fn close_quick_look(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn close_quick_look(&mut self, cx: &mut Context<Self>) {
         if self.quick_look.open {
             self.toggle_quick_look(cx);
         }
@@ -956,10 +975,16 @@ impl Explorer {
     /// preview's host drops its preview and any read still on the way, so a late result from
     /// the side left behind can't land anywhere and its images leave the GPU.
     pub(crate) fn set_pane_info(&mut self, info: super::PaneInfo, cx: &mut Context<Self>) {
+        if self.pane.selecting != info.selecting || (info.selecting && !self.in_pane_pick()) {
+            self.sync_pane_selection(info.selecting);
+        }
         if self.pane == info {
             return;
         }
         let lost_host = self.pane.preview_host.is_some() && info.preview_host.is_none();
+        if self.pane.docked_preview() && !info.active {
+            self.close_quick_look(cx);
+        }
         self.pane = info;
         if lost_host && !self.quick_look.open && !self.preview_shown() {
             self.preview.update(cx, PreviewPane::forget);
@@ -1128,27 +1153,29 @@ impl Explorer {
         if !self.preview_shown() {
             return None;
         }
-        let frame = || {
-            preview_frame(self.measured.fit.preview_w)
-                .border_l_1()
-                .border_color(theme::line())
-        };
         if self.quick_look.open {
             // Quick Look shows the item itself, but the pane keeps its room: the list behind it
             // would otherwise reflow into more columns, and Up and Down would step by that many
             // instead of the rows seen when it opened.
-            return Some(frame().into_any_element());
+            return Some(
+                preview_frame(self.measured.fit.preview_w)
+                    .border_l_1()
+                    .border_color(theme::line())
+                    .into_any_element(),
+            );
         }
-        Some(self.side_preview(frame))
+        Some(self.side_preview())
     }
 
-    /// What the side preview shows: a summary of a multiple selection in `frame` (previewing the
-    /// cursor item means little then), else the preview, which draws its own frame from the
-    /// props (`sync_preview` hands them over before this is drawn). Drawn as its own view, the
-    /// preview redraws without this pane when a read lands.
-    pub(super) fn side_preview(&self, frame: impl FnOnce() -> gpui::Div) -> AnyElement {
+    /// All placements share the panel and controls. Keep the single-item preview
+    /// in its own view so a completed read only redraws that preview.
+    pub(super) fn side_preview(&self) -> AnyElement {
         if self.selection.len() > 1 && !self.search.mode {
-            return self.selection_summary(frame());
+            return pane::preview_panel(
+                self.preview_w(),
+                !self.hosts_shared_preview(),
+                |body, details| self.selection_summary(body, details),
+            );
         }
         self.preview.clone().into_any_element()
     }
@@ -1170,7 +1197,7 @@ impl Explorer {
     }
 
     /// Multi-select summary: count, files and folders, total size, modified range, counts by kind.
-    fn selection_summary(&self, pane: gpui::Div) -> AnyElement {
+    fn selection_summary(&self, pane: gpui::Stateful<gpui::Div>, details: bool) -> AnyElement {
         let count = self.selection.len();
         let subtle = |text: String| {
             div()
@@ -1185,7 +1212,7 @@ impl Explorer {
                 .child(tn!("preview.selected", count).into_owned()),
         );
         // The list on screen, so items in expanded tree folders count too.
-        if self.view().is_none() {
+        if !details || self.view().is_none() {
             return pane.into_any_element();
         }
         if count > super::view::SIZE_SUM_MAX {

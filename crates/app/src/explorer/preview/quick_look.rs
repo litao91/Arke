@@ -73,7 +73,7 @@ impl PreviewPane {
                 .into_any_element(),
             );
         }
-        let size = look_card(viewport);
+        let size = self.props.look_dock.unwrap_or_else(|| look_card(viewport));
         // What the title bar says (type, size, pages...), read after the name.
         let meta = crate::a11y::active().then(|| self.look_meta(preview));
         // Moved to another item with the arrows: a screen reader reads the card's new name, but
@@ -85,6 +85,7 @@ impl PreviewPane {
         let told = meta.clone().filter(|_| moved);
         let card = div()
             .id("quick-look")
+            .debug_selector(|| "quick-look".into())
             // An application, not a dialog or a document: NVDA stays in focus mode on it, so the
             // arrows still reach the list (a document or dialog makes it switch to browse mode
             // and eat them).
@@ -114,6 +115,15 @@ impl PreviewPane {
             .child(self.quick_look_header(preview, cx))
             .child(self.quick_look_middle(preview, window, cx))
             .child(self.quick_look_footer(preview, size.width, cx));
+        // The lists beside a docked preview stay usable. A modal veil, window
+        // positioning or resize grips would otherwise cover those lists.
+        if self.props.look_dock.is_some() {
+            return Some(
+                card.occlude()
+                    .on_scroll(|_, _, cx| cx.stop_propagation())
+                    .into_any_element(),
+            );
+        }
         if let Some(id) = leaving {
             // Dismissed: veil and card fade out together. The veil lets clicks through to the list
             // at once; only the card is covered.
@@ -1328,7 +1338,10 @@ pub(in crate::explorer) fn dragged_look(
 
 /// Quick Look's stage (between the title and bottom bars and their hairlines) for a window.
 pub(super) fn look_stage(viewport: gpui::Size<Pixels>) -> gpui::Size<Pixels> {
-    let card = look_card(viewport);
+    look_stage_for_card(look_card(viewport))
+}
+
+pub(super) fn look_stage_for_card(card: gpui::Size<Pixels>) -> gpui::Size<Pixels> {
     gpui::size(
         card.width,
         (card.height - theme::h_bar() - theme::h_ctx() - px(2.)).max(px(1.)),

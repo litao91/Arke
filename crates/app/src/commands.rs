@@ -603,6 +603,18 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!("pane_rows", WORKSPACE, [], crate::workspace::PaneRows),
     command!("pane_grid", WORKSPACE, [], crate::workspace::PaneGrid),
     command!(
+        "pane_four_columns",
+        WORKSPACE,
+        [],
+        crate::workspace::PaneFourColumns
+    ),
+    command!(
+        "select_across_panes",
+        WORKSPACE,
+        ["ctrl-shift-m"],
+        crate::workspace::SelectAcrossPanes
+    ),
+    command!(
         "focus_pane_1",
         WORKSPACE,
         ["alt-1"],

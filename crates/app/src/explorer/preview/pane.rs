@@ -47,6 +47,8 @@ use crate::theme;
 pub(crate) struct PreviewProps {
     /// Quick Look is open.
     pub(crate) look_open: bool,
+    /// Full-height viewer beside the source list in a four-pane workspace.
+    pub(crate) look_dock: Option<gpui::Size<Pixels>>,
     /// Quick Look was dismissed and fades out: the animation id of its ghost.
     pub(crate) look_leaving: Option<gpui::ElementId>,
     /// The window's size and scale factor.
@@ -679,26 +681,14 @@ impl PreviewPane {
             .into_any_element()
     }
 
-    /// The details as a titled list: label on the left, value on the right, grouped by spacing
-    /// rather than lines. Values wrap instead of being cut, so a narrow pane still shows all of
-    /// them. `raised`: drawn on Quick Look's card, which needs the stronger subtle text.
-    pub(super) fn pane_info(
-        &self,
-        preview: &Preview,
-        raised: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// The same fields for every placement. Values wrap in a narrow pane.
+    fn pane_info(&self, preview: &Preview, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let location = t!("col.location").into_owned();
         let dates = [
             (t!("col.created").into_owned(), preview.entry.created),
             (t!("col.modified").into_owned(), preview.entry.modified),
         ];
-        let subtle = if raised {
-            theme::text_subtle_raised()
-        } else {
-            theme::text_subtle()
-        };
+        let subtle = theme::text_subtle();
         // In search results the item's folder isn't the one on screen: its location goes there.
         let reveal = self.props.search_mode;
         // A folder's size not worked out: its row's value is a link that works it out (#991).
@@ -869,20 +859,17 @@ impl PreviewPane {
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.ask_folder_total(cx)))
     }
 
-    /// The size row's value: a file's size, or everything inside a folder, worked out for this
-    /// one folder in the background; "Calculating…" meanwhile, also while the contents are still
-    /// being read, so the details don't move when they come in (#290). "Calculate" when it waits
-    /// to be asked for (`folder_total.rs`). `None`: no row.
-    fn size_row(&self, preview: &Preview) -> Option<String> {
+    /// Keep the size row in place as a folder loads, even when its total is
+    /// unavailable. Asking for folder sizes stays under the user's control.
+    fn size_row(&self, preview: &Preview) -> String {
         if !preview.entry.is_dir_like() {
-            return Some(format_size(preview.entry.size));
+            return format_size(preview.entry.size);
         }
         match self.folder_total() {
-            Some(Total::Known(bytes)) => Some(format_size(bytes)),
-            // A link: worked out on a click (#991, see `pane_info`).
-            Some(Total::Ask) => Some(t!("sel.calculate").into_owned()),
+            Some(Total::Known(bytes)) => format_size(bytes),
+            Some(Total::Ask) => t!("sel.calculate").into_owned(),
             None if self.totals_on_request() && matches!(preview.body, PreviewBody::Loading(_)) => {
-                Some(t!("sel.calculate").into_owned())
+                t!("sel.calculate").into_owned()
             }
             Some(Total::Calculating) | None
                 if matches!(
@@ -890,9 +877,9 @@ impl PreviewPane {
                     PreviewBody::Loading(_) | PreviewBody::Folder { .. }
                 ) =>
             {
-                Some(t!("props.calculating").into_owned())
+                t!("props.calculating").into_owned()
             }
-            Some(Total::Unknown | Total::Calculating) | None => None,
+            Some(Total::Unknown | Total::Calculating) | None => t!("group.unknown").into_owned(),
         }
     }
 
@@ -906,9 +893,7 @@ impl PreviewPane {
         if let Some(tags) = crate::explorer::Explorer::tag_words(&preview.path, cx) {
             rows.push((t!("tag.list").into_owned(), tags));
         }
-        if let Some(size) = self.size_row(preview) {
-            rows.push((t!("col.size").to_string(), size));
-        }
+        rows.push((t!("col.size").to_string(), self.size_row(preview)));
         if let PreviewBody::Image {
             width,
             height,
@@ -1565,15 +1550,11 @@ impl PreviewPane {
         cx.notify();
     }
 
-    /// What the side preview shows in `pane` (from [`preview_frame`]): the item, or a note that
-    /// nothing is selected. A multiple selection's summary is the Explorer's.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Layouts for each kind (no selection, archive, folder, other) are kept together for easy comparison"
-    )]
+    /// The item, actions and fields occupy the same places in every layout.
     fn preview_column(
         &self,
-        pane: gpui::Div,
+        pane: gpui::Stateful<gpui::Div>,
+        details: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1588,9 +1569,7 @@ impl PreviewPane {
                 .child(t!("preview.nothing_selected").to_string())
                 .into_any_element();
         };
-        // Folders and archives: name and summary, the contents filling the column, and the same
-        // details as a file's below. Loading has the same layout, so nothing jumps or disappears
-        // when the contents come in (#290).
+        // Reserve the list while a folder or archive loads so the title stays put.
         let contents = match &preview.body {
             PreviewBody::Archive(_) | PreviewBody::Folder { .. } => true,
             PreviewBody::Loading(_) => {
@@ -1598,7 +1577,7 @@ impl PreviewPane {
             }
             _ => false,
         };
-        if contents {
+        let pane = if contents {
             let summary = match &preview.body {
                 PreviewBody::Archive(listing) => archive_summary(listing),
                 PreviewBody::Folder { total, .. } => tn!("info.items", *total).into_owned(),
@@ -1623,44 +1602,36 @@ impl PreviewPane {
                 PreviewBody::Loading(since) => loading_skeleton(*since),
                 _ => div().into_any_element(),
             };
-            return pane
+            pane.child(div().flex_1().min_h(pane_frame_min_h()).child(list))
                 .child(
                     div()
-                        .flex()
-                        .items_start()
-                        .gap(theme::s_8())
-                        .child(
-                            div()
-                                .flex_none()
-                                .child(preview_icon(preview, crate::theme::scaled_px(20.))),
-                        )
-                        .child(
-                            // Wraps like a file's name, so a narrow pane shows all of it.
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .font_weight(theme::FW_STRONG)
-                                .text_size(theme::fs_15())
-                                .child(SharedString::from(
-                                    arke_core::tree::leaf(&preview.entry.name).to_owned(),
-                                )),
-                        ),
-                )
-                .child(
-                    div()
+                        .flex_none()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_subtle())
                         .child(summary),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h(crate::theme::scaled_px(96.))
-                        .child(list),
-                )
-                .child(self.pane_info_block(preview, window, cx))
-                .into_any_element();
-        }
+        } else {
+            self.file_frame(pane, preview, details, window, cx)
+        };
+        pane.child(div().flex_none().child(self.pane_title(preview, cx)))
+            .when(details, |d| {
+                d.child(self.pane_info_block(preview, window, cx))
+            })
+            .into_any_element()
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Keep the frame measurements and the content they size together"
+    )]
+    fn file_frame(
+        &self,
+        pane: gpui::Stateful<gpui::Div>,
+        preview: &Preview,
+        details: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
         // The pane's width follows the window or the user's drag, so the frame keeps the image
         // ratio instead of a fixed height (a fixed 200 px let wide panes push the image over the
         // name).
@@ -1676,7 +1647,7 @@ impl PreviewPane {
         };
         // With the details folded away (#180) the frame takes all the height the column has, and
         // there is no boundary to drag.
-        let info_hidden = crate::prefs::preview_info_hidden();
+        let info_hidden = !details;
         // The height the user dragged the boundary to replaces the automatic one.
         let dragged = if info_hidden {
             None
@@ -1825,98 +1796,39 @@ impl PreviewPane {
                         }
                     }),
             )
-            .children((!info_hidden).then(|| self.preview_split_handle(cx)))
-            .child(div().flex_none().child(self.pane_title(preview, cx)))
-            .child(self.pane_info_block(preview, window, cx))
-            .into_any_element()
+            .children(details.then(|| self.preview_split_handle(cx)))
     }
 
-    /// The details under the preview, under their heading. Only in a window too short for the
-    /// rest: they scroll. The heading's button folds them away, and the preview takes their room
-    /// (#180); the choice is kept for every pane and window.
-    pub(super) fn pane_info_block(
+    /// Reserve room for the first rows and scroll the rest in short panes.
+    fn pane_info_block(
         &self,
         preview: &Preview,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let hidden = crate::prefs::preview_info_hidden();
+        let (scroll, drag) = &self.previewer.info_scroll;
         div()
+            .relative()
             .flex()
             .flex_col()
             .flex_shrink(1.)
-            .min_h_0()
-            .gap(theme::s_6())
-            .child(Self::info_heading(hidden))
-            .when(!hidden, |d| {
-                d.child(
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .flex_shrink(1.)
-                        .min_h_0()
-                        .child(
-                            div()
-                                .id("pane-info-scroll")
-                                .flex_initial()
-                                .min_h_0()
-                                .overflow_y_scroll()
-                                .track_scroll(&self.previewer.info_scroll.0)
-                                .child(self.pane_info(preview, false, window, cx)),
-                        )
-                        .child(crate::scrollbar::scrollbar(
-                            self.previewer.info_scroll.0.clone(),
-                            Rc::clone(&self.previewer.info_scroll.1),
-                        )),
-                )
-            })
-            .into_any_element()
-    }
-
-    /// "Info" over the details, with the button that folds them away or brings them back. Screen
-    /// readers read it as a button that expands the details; the command palette has the same
-    /// switch ("Show or hide the preview's details").
-    fn info_heading(hidden: bool) -> impl IntoElement {
-        use crate::workspace::TooltipBelowExt as _;
-        let label = SharedString::from(if hidden {
-            t!("preview.show_info").into_owned()
-        } else {
-            t!("preview.hide_info").into_owned()
-        });
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_between()
-            .gap(theme::s_8())
-            .text_size(theme::fs_12())
-            .text_color(theme::text_subtle())
-            .child(t!("preview.info").into_owned())
+            .min_h(theme::scaled_px(52.))
             .child(
-                crate::components::IconButton::new(
-                    "pane-info-toggle",
-                    crate::assets::Icon::ChevronRight,
-                    label.clone(),
-                )
-                .size(crate::components::IconButtonSize::Small)
-                .quiet()
-                .expanded(!hidden)
-                // Down while the details show; up, toward where they come back, while folded.
-                .turn(if hidden {
-                    -std::f32::consts::FRAC_PI_2
-                } else {
-                    std::f32::consts::FRAC_PI_2
-                })
-                .on_click(|_, _, cx| toggle_info(cx))
-                .into_div()
-                .tooltip_below(label),
+                div()
+                    .id("pane-info-scroll")
+                    .debug_selector(|| "pane-info-scroll".into())
+                    .flex_initial()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(scroll)
+                    .child(self.pane_info(preview, window, cx)),
             )
+            .child(crate::scrollbar::scrollbar(scroll.clone(), Rc::clone(drag)))
+            .into_any_element()
     }
 }
 
-/// Folds the preview pane's details away, or brings them back (#180): the button over them and
-/// the command. Kept in the settings, so every pane and window follows, and the next start too.
+/// The toolbar and command share one saved preference across panes and windows.
 pub(in crate::explorer) fn toggle_info(cx: &mut gpui::App) {
     let hidden = !crate::prefs::preview_info_hidden();
     crate::prefs::set_preview_info_hidden(hidden, cx);
@@ -1932,11 +1844,105 @@ pub(in crate::explorer) fn toggle_info(cx: &mut gpui::App) {
 impl Render for PreviewPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
-        let frame = preview_frame(self.props.width).when(self.props.bordered, |frame| {
-            frame.border_l_1().border_color(theme::line())
-        });
-        self.preview_column(frame, window, cx)
+        preview_panel(self.props.width, self.props.bordered, |body, details| {
+            self.preview_column(body, details, window, cx)
+        })
     }
+}
+
+/// Every regular preview uses this panel, including empty and multiple selections.
+/// The toggle stays above the scrolling content even in a very short window.
+/// Space has its own viewer and never calls this function.
+pub(super) fn preview_panel(
+    width: Pixels,
+    bordered: bool,
+    render: impl FnOnce(gpui::Stateful<gpui::Div>, bool) -> AnyElement,
+) -> AnyElement {
+    let details = !crate::prefs::preview_info_hidden();
+    let body = div()
+        .id("preview-panel-body")
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .gap(theme::s_12())
+        .overflow_y_scroll();
+    preview_frame(width)
+        .when(bordered, |d| d.border_l_1().border_color(theme::line()))
+        .pt(theme::s_8())
+        .gap(theme::s_8())
+        .child(preview_controls(width, details))
+        .child(render(body, details))
+        .into_any_element()
+}
+
+fn preview_controls(width: Pixels, details: bool) -> impl IntoElement {
+    use crate::assets::Icon;
+    use crate::components::{IconButton, IconButtonSize, Switch};
+    use crate::workspace::TooltipBelowExt as _;
+
+    let label = t!("ctx.view_details").into_owned();
+    let tip = if details {
+        t!("preview.hide_info").into_owned()
+    } else {
+        t!("preview.show_info").into_owned()
+    };
+    let close = t!("toast.close").into_owned();
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_6())
+        .text_size(theme::fs_12())
+        .when(width >= theme::scaled_px(280.), |d| {
+            d.child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(theme::FW_STRONG)
+                    .text_color(theme::text_subtle())
+                    .child(t!("settings.preview").into_owned()),
+            )
+        })
+        .child(
+            div()
+                .id("pane-info-toggle")
+                .debug_selector(|| "pane-info-toggle".into())
+                .a11y(gpui::Role::Switch, label.clone())
+                .aria_toggled(crate::a11y::toggled(details))
+                .aria_description(tip.clone())
+                .ml_auto()
+                .h(theme::h_ctl())
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(theme::s_8())
+                .px(theme::s_6())
+                .rounded(theme::r_8())
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::wash()))
+                .tooltip_below(tip)
+                .child(div().min_w_0().truncate().child(label))
+                .child(Switch::look(details, true))
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                    toggle_info(cx);
+                }),
+        )
+        .child(
+            IconButton::new("close-preview-pane", Icon::Close, close.clone())
+                .quiet()
+                .size(IconButtonSize::Small)
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                    crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                        store.update(|st| st.preview_pane = false, cx);
+                    });
+                })
+                .into_div()
+                .tooltip_below(close),
+        )
 }
 
 /// The side preview's box, `width` wide.

@@ -149,6 +149,7 @@ impl Explorer {
     /// A new query, or no results: nothing chosen yet, and nothing renamed.
     pub(super) fn reset_search_pick(&mut self) {
         self.search_pick = SearchPick::default();
+        self.search_pick.picked = self.pane.selecting;
         self.search.renamed.clear();
     }
 
@@ -334,7 +335,9 @@ impl Explorer {
         };
         let ix = ix.min(last);
         self.adopt_implicit(&keys);
-        self.search_pick.selection.extend_to(&keys, ix, false);
+        self.search_pick
+            .selection
+            .extend_to(&keys, ix, self.pane.selecting);
         self.search.cursor = Some(ix);
         self.similar.unfocus();
         let row = self.search_row_of(ix);
@@ -497,7 +500,7 @@ impl Explorer {
             return;
         };
         let ix = self.search.cursor.unwrap_or(0).min(last);
-        if selection.is_empty() {
+        if selection.is_empty() && !self.pane.selecting {
             selection.select_only(&keys, ix);
         } else {
             selection.set_cursor_name(Some(Arc::clone(&keys[ix].name)));

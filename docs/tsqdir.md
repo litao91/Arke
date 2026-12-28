@@ -12,7 +12,7 @@ navigation. To swap the main panes, choose **Swap the two panes**.
 
 To reuse TSQDir's shortcuts, open **Settings** → **Keyboard shortcuts**, find the
 command you want, click **+**, press the shortcut and choose **Use here** to resolve
-the conflict. You can also use this page to assign a key to any of the four layouts.
+the conflict. You can also use this page to assign a key to any of the five layouts.
 
 ## Split a window
 
@@ -25,10 +25,13 @@ The palette also works in a window too narrow for the layout buttons.
 | Two panes side by side | 1 on the left, 2 on the right | Alt+1, Alt+2 |
 | Two panes stacked | 1 above 3 | Alt+1, Alt+3 |
 | Four panes in a grid | 1 and 2 above 3 and 4 | Alt+1 through Alt+4 |
+| Four panes side by side | Full-height columns 1, 2, 3 and 4, from left to right | Alt+1 through Alt+4 |
 
 The first slot keeps the open folder. Use **Ctrl+L** in a pane to set its path. Drag the
 vertical and horizontal dividers to change the widths and heights. Double-click a divider
-to center it. Changing layouts hides the unused slots and preserves their folders and history.
+to center it. In four columns, dragging a divider resizes its two neighbors. Double-click
+any divider to make the columns equal. The grid remembers its own proportions.
+Changing layouts hides the unused slots and preserves their folders and history.
 Choosing **Single pane** is a way to focus on one folder and come back to the grid later.
 **Ctrl+W** closes the active pane or the remaining tab. Widen or enlarge the window if
 there is only space for the active pane.
@@ -36,23 +39,51 @@ there is only space for the active pane.
 - **Ctrl+F** filters just the current pane. Click a pane’s filter box and choose **Subfolders** to search below it. Press Alt+Down to reopen the scope controls while typing.
 - **F5** refreshes the active pane. **Ctrl+Shift+R** refreshes the visible panes.
 - **Alt+C** copies to the paired pane. **Alt+M** moves the active pane’s selection there. In a full grid,
-  the destination is the other pane in the same row.
+  the destination is the other pane in the same row. Four columns use pairs 1 ↔ 2 and 3 ↔ 4.
 - **Open this folder in the other pane** sends the path to the next visible pane in reading
   order. From the last pane it wraps back to the first.
 - **Compare folders**, **Synchronized browsing** and **Swap the two panes** use the main
-  pair. That is the top row in a grid, or the two visible panes in a two-pane layout.
+  pair. Use slots 1 and 2 in the grid or four columns, or the two visible panes in a two-pane layout.
 - To save a layout and its folders, open **Workspaces** in the palette. Choose **Settings**
   → **New windows open to** → **Last tabs** to restore the session at startup, including
   the divider positions and folders in hidden slots. Other startup choices use their own
   folders with the previous window's split.
 
+## Preview a file beside its folder
+
+Click **Preview pane** on the toolbar before or after selecting a file. Use **Details**
+at the top right to show or hide its type, size and other properties. With several files
+selected in one list, the pane shows a count and **Details** adds a summary. Click **×**
+to close the pane. All layouts share your choice, even after a restart.
+
+In the grid and four columns, the pane waits for a selection and makes room for the
+other lists while you select across panes. **Space** opens Quick Look independently of
+the **Details** switch.
+
+Select a file in any of the four panes and press **Space** for Quick Look. In the grid, the
+source column stays on the left and the preview fills the entire right half. In four columns,
+the source list stays on the left and the preview uses the remaining three quarters.
+Click another item in that list or use the arrow keys to preview it. The viewer has page
+controls for PDFs. Press **Space** or **Esc**, or click **×**, to return to the original
+folders and divider positions. This describes the built-in viewer. A configured external
+viewer handles Space itself.
+
 ## Copy files or paths from several panes
 
-1. Hold **Ctrl** while clicking files in one or more visible panes. The first Ctrl+click starts a new selection. Earlier highlights are left out, including those in the first pane. Click an item again with Ctrl held to remove it.
-2. Release Ctrl. **Ctrl+C** copies the files. **Ctrl+Shift+C** copies the paths, one per line, using your path quoting preference. A path picked in two panes appears once. Panes are read left to right, top to bottom, in displayed row order.
-3. For a direct file transfer, right-click a selected item and choose **Copy to pane**. In a grid, choose a position and folder, such as **Bottom left · Reports**. With one destination, its name is on the command itself. Files already in the destination stay there. To start over, click without a modifier or begin a fresh Ctrl+click selection.
+1. Click **Select across panes** in the title bar or press **Ctrl+Shift+M**. Files you already selected stay checked. Every list shows checkboxes.
+2. Click files in any pane to check or uncheck them. **Shift+click** adds a range within a pane. The bar shows the total and how many panes contribute. Clicking empty space keeps the checks.
+3. Click **Copy files** (**Ctrl+C**) or **Copy paths** (**Ctrl+Shift+C**). Paths follow your quoting preference, one per line, in pane and row order. The count includes all checked rows. Each path is copied once.
+4. **Clear selection** resets all checks and keeps the mode on. **Esc**, **×** or **Ctrl+Shift+M** clears the checks and exits. If Quick Look is open, the first Esc closes the preview.
 
-**Move to pane**, cut and delete act on the active pane only. **Alt+C** and **Alt+M** use the destination marked with that shortcut. Hidden panes never contribute to a combined copy.
+Use **Alt+1** through **Alt+4** to switch panes, the arrow keys to move the cursor and **Ctrl+Space** to toggle a file. In checkbox mode **Ctrl+A** selects the current list and keeps checks in other panes. Moving, cutting and deleting only affect the active pane.
+
+With **Select across panes** off, the first **Ctrl+click** keeps the files you selected in the pane that was active when you pressed Ctrl. If that pane has no selection, you start with the file you Ctrl+click. Older highlights in other panes are ignored.
+
+For example, select A and B in pane 1, then hold **Ctrl** and click C in pane 2. **Ctrl+Shift+C** copies the paths of A, B and C.
+
+**Ctrl+click** toggles files in any pane, even after you release Ctrl and press it again. **Ctrl+Shift+click** adds a range. A plain click starts over. **Ctrl+A** selects only the active list. The title bar shows the combined count when several panes contribute. You can also enable **Item check boxes** in Settings.
+
+To send files directly, right-click a selected file and choose **Copy to pane**, then a position and folder, such as **Bottom left · Reports** or **Column 3 · Reports**. With one destination, the command includes its name. Files already in that folder stay there. **Alt+C** and **Alt+M** use the destination marked with the shortcut. Panes hidden by a layout change and automatic navigation highlights are excluded from a combined copy.
 
 ## Pane controls added in this port
 
@@ -150,7 +181,7 @@ and Arke's commands, menus and settings at the start of the port.
 
 | Area | TSQDir functions missing or only partly covered in that version of Arke |
 | --- | --- |
-| Layout | Stacked and four-pane layouts, stable hidden slots, two independent dividers, Alt+1–4, cloning through a grid and refresh-all |
+| Layout | Stacked panes, a resizable grid, four columns, full-height Quick Look, Alt+1–4, cloning and refresh-all |
 | Pane controls | A compact drive strip in each pane, independent percentage sizing and a movable quick-action bar |
 | File processing | Directional copy of missing and newer items, content-based duplicate groups, collecting nested files in one folder, automatic filing by type, CSV export and an on-demand lock check |
 | Names and documents | Previewing prefix, suffix, find/replace, date and sequence rules, copying just names and creating blank Word and Excel files |

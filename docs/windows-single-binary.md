@@ -12,6 +12,17 @@ disabled for this modified build. The internal Cargo target remains `arke`. For 
 `data` beside the executable before the first launch. This is optional and requires
 write access to that location.
 
+## What takes up space
+
+The executable includes native code for the GPUI interface, file operations, search index,
+previews and remote connections, along with the resources above. TSQDir 3.0 uses Windows
+Forms and loads much of its framework from the system. Comparing the sizes of the two EXEs
+alone leaves out those shared libraries. The file size also tells you little about how much
+memory a running window needs.
+
+For a smaller download, put the single EXE in a ZIP. Extract it before running it. The ZIP
+changes the download size and leaves the program and its embedded resources intact.
+
 ## On Windows
 
 With the MSVC build tools, Windows SDK including `fxc.exe`, and the repository's Rust
@@ -49,6 +60,17 @@ The script runs `cargo xwin build` for the release binary, checks the architectu
 icon, version information and runtime imports, then writes **dist/Carol's Explorer.exe** and
 prints its SHA-256 digest. It leaves unrelated files in `dist` alone.
 
+To also replace **D:\Carol's Explorer.exe** after each successful WSL build, set the
+destination once in this checkout. The directory must already exist.
+
+```bash
+git config --local arke.windowsOutputDirectory /mnt/d
+```
+
+The script verifies the copy before replacing the previous EXE. If Windows has
+the file locked, the new build is still available in `dist`. To stop the extra
+copy, run `git config --local --unset arke.windowsOutputDirectory`.
+
 To limit memory use, the script defaults to one Cargo job, disables link-time
 optimization and uses 16 code generation units. It retains release optimization
 and embedded resources. It respects existing values of `CARGO_BUILD_JOBS`,
@@ -65,5 +87,7 @@ $process.ExitCode
 An exit code of zero confirms that Windows loaded the application.
 Check the resulting file with `llvm-readobj --coff-resources --coff-imports "dist/Carol's Explorer.exe"`.
 Look for icon, group icon and version resources and Windows system imports. Copy just
-`Carol's Explorer.exe` to an empty directory on Windows, start it from there and switch the layout
-to the four-pane grid. No compiler, shader source or resource directory should be needed.
+`Carol's Explorer.exe` to an empty directory on Windows and start it from there. Switch between
+**Four panes in a grid** and **Four panes side by side**. Select a file, press Space to preview
+it and press Esc to return to the same folders. The layout icons and preview should work with
+just the EXE.

@@ -49,6 +49,7 @@ mod nav;
 mod pages;
 mod palette_overlay;
 mod pane_grid;
+mod pane_selection;
 pub(crate) use palette_overlay::new_tab_label;
 mod panes;
 pub(crate) mod pindrop;
@@ -138,6 +139,8 @@ actions!(
         PaneColumns,
         PaneRows,
         PaneGrid,
+        PaneFourColumns,
+        SelectAcrossPanes,
         FocusPane1,
         FocusPane2,
         FocusPane3,
@@ -230,6 +233,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-2", FocusPane2, ctx),
         KeyBinding::new("alt-3", FocusPane3, ctx),
         KeyBinding::new("alt-4", FocusPane4, ctx),
+        KeyBinding::new("ctrl-shift-m", SelectAcrossPanes, ctx),
         KeyBinding::new("ctrl-shift-r", RefreshPanes, ctx),
         KeyBinding::new("ctrl-shift-numpadadd", ZoomInterfaceIn, ctx),
         KeyBinding::new("ctrl-shift-numpadsubtract", ZoomInterfaceOut, ctx),
@@ -452,8 +456,8 @@ pub(crate) struct Dividers {
     /// The sidebar's dragged width (at 100%, 0 for the default) when the drag of its edge began:
     /// a drag that collapses it keeps that width for when it expands again (#772).
     sidebar_from: f32,
-    /// Dragging the divider between the panes.
-    panes: bool,
+    /// Index of the vertical divider being dragged, from the left.
+    panes: Option<usize>,
     /// Dragging the horizontal divider between rows.
     rows: bool,
 }
@@ -736,6 +740,8 @@ impl Workspace {
         // On window activation, recheck visible network folders once. No polling; watchers cover the rest.
         let activation = cx.observe_window_activation(window, |this: &mut Self, window, cx| {
             if !window.is_window_active() {
+                // Ctrl may be released while a different application has focus.
+                this.pane_control_changed(false, cx);
                 // Told after the window taking over was activated: none of Arke's is active
                 // when another program came in front, and the session is saved then (not when
                 // moving between Arke's own windows).

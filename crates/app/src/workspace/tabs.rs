@@ -1051,9 +1051,10 @@ impl Workspace {
             use crate::settings::PaneLayout;
             // Closing a grid cell leaves the last row spanning the window. In a two-pane
             // view the other visible pane stays, with any hidden slots still available.
+            grid.column_splits = None;
             grid.layout = match layout {
-                PaneLayout::Grid if tab.panes.len() == 3 => PaneLayout::Grid,
-                PaneLayout::Grid => PaneLayout::Columns,
+                PaneLayout::Grid | PaneLayout::FourColumns if tab.panes.len() == 3 => layout,
+                PaneLayout::Grid | PaneLayout::FourColumns => PaneLayout::Columns,
                 _ => {
                     if layout == PaneLayout::Rows && side == 0 {
                         tab.panes.swap(0, 1);

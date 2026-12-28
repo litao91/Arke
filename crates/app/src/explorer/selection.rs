@@ -109,6 +109,10 @@ impl Explorer {
     }
 
     pub(crate) fn select_index(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if self.pane.selecting {
+            self.move_cursor_to(ix, cx);
+            return;
+        }
         // While renaming, arrow keys belong to the input.
         if self.renaming.is_some() {
             return;
@@ -154,7 +158,7 @@ impl Explorer {
         }
         let ix = ix.min(view.len() - 1);
         self.similar.unfocus();
-        self.selection.extend_to(&view, ix, false);
+        self.selection.extend_to(&view, ix, self.pane.selecting);
         self.drop_hidden_selection();
         self.cursor = Some(ix);
         self.follow_current();
@@ -585,12 +589,7 @@ impl Explorer {
         self.cursor_step(Step::Last, w, cx);
     }
 
-    pub(super) fn select_all(
-        &mut self,
-        _: &SelectAll,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
         // Quick Look covers the list: its text is what is meant (#2450). Without any, the key is
         // the list's as before. The pane's text stays the mouse's, and gives Ctrl+C back.
         if self.quick_look.open {
@@ -604,7 +603,8 @@ impl Explorer {
             self.preview
                 .update(cx, |preview, cx| preview.drop_pane_selection(cx));
         }
-        self.begin_pane_pick(window.modifiers().control, cx);
+        // Select all rows here. Only explicit checkbox mode keeps other lists checked.
+        self.begin_pane_pick(false, cx);
         if self.search.mode {
             self.search_select_all();
             cx.notify();
@@ -643,13 +643,16 @@ impl Explorer {
     pub(super) fn toggle_cursor(
         &mut self,
         _: &ToggleCursor,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.stick_selected(cx) {
             return;
         }
-        self.begin_pane_pick(window.modifiers().control, cx);
+        self.begin_pane_pick(true, cx);
+        if self.pane.selecting && self.current_cursor().is_none() {
+            self.move_cursor_to(0, cx);
+        }
         if self.search.mode {
             self.search_toggle_cursor();
             cx.notify();
@@ -687,7 +690,8 @@ impl Explorer {
         self.space_preview(cx);
     }
 
-    /// Esc: clears the filter first, then the selection.
+    /// Esc clears a shared selection without losing the search that produced it.
+    /// Otherwise it clears the filter first, then the local selection.
     pub(super) fn escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
         if self.close_view_options(cx) || self.escape_sort_options(cx) || self.close_photo_jump(cx)
         {
@@ -703,6 +707,16 @@ impl Explorer {
         }
         if self.quick_look.open {
             self.toggle_quick_look(cx);
+            return;
+        }
+        if self.pane.selecting {
+            cx.emit(ExplorerEvent::ExitPaneSelection);
+            return;
+        }
+        if self.pane.split && self.in_pane_pick() {
+            self.end_pane_pick(cx);
+            self.clear_pane_pick();
+            cx.notify();
             return;
         }
         self.begin_pane_pick(false, cx);
@@ -1042,7 +1056,15 @@ impl Explorer {
         self.press.row = true;
         // A press decides the selection; a pending point-to-select must not undo it.
         self.press.hover_pick = None;
-        let m = event.modifiers;
+        // A click in checkbox mode is always a single toggle or an additive
+        // range. It cannot rename, open a file, or open a folder in another tab.
+        let mut m = event.modifiers;
+        m.control |= self.pane.selecting;
+        let clicks = if self.pane.selecting {
+            1
+        } else {
+            event.click_count
+        };
         self.press.rename_wait = None;
         self.press.rename = None;
         let alt_props_opened = std::mem::take(&mut self.press.alt_props_opened);
@@ -1062,12 +1084,11 @@ impl Explorer {
             self.press.rename = Some(name);
         }
         if self.search.mode {
-            self.search_press(ix, m, event.click_count);
+            self.search_press(ix, m, clicks);
         } else if let Some(view) = self.view() {
             self.similar.unfocus();
             self.press.on_release =
-                press_selection(&mut self.selection, &view, ix, m, event.click_count)
-                    .map(|what| (ix, what));
+                press_selection(&mut self.selection, &view, ix, m, clicks).map(|what| (ix, what));
             if m.shift {
                 self.drop_hidden_selection();
             }
@@ -1077,11 +1098,7 @@ impl Explorer {
         // Double-click opens. In single-click mode, opening happens on release (`on_row_click`), so
         // don't open again here: the second click would land on whatever is under the cursor in
         // the new folder. Only the even clicks of a quick run are double-clicks.
-        if is_double_click(event.click_count)
-            && !m.control
-            && !m.shift
-            && !crate::prefs::single_click()
-        {
+        if is_double_click(clicks) && !m.control && !m.shift && !crate::prefs::single_click() {
             if m.alt {
                 // Alt+double-click: Properties of the selection it is in, as in File Explorer
                 // (#337). Not again if its first click already opened them (#493).
@@ -1097,7 +1114,7 @@ impl Explorer {
         }
         // Ctrl+double-click on a folder: a new tab, in the background; with Shift too, in front, as
         // Ctrl+click on a link in a browser (#291). Ctrl+click alone selects, as in File Explorer.
-        if is_double_click(event.click_count) && m.control {
+        if is_double_click(clicks) && m.control {
             self.open_row_in_tab(ix, m.shift, cx);
         }
         if let Some(base) = marquee_base {
@@ -1163,6 +1180,7 @@ impl Explorer {
     ) {
         let m = event.modifiers;
         if !crate::prefs::point_to_select()
+            || self.pane.selecting
             || event.pressed_button.is_some()
             || m.control
             || m.shift
@@ -1231,6 +1249,7 @@ impl Explorer {
     fn pick_hovered(&mut self, ix: usize, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let m = window.modifiers();
         if !crate::prefs::point_to_select()
+            || (self.pane.split && self.in_pane_pick())
             || m.control
             || m.shift
             || m.alt
@@ -1261,6 +1280,7 @@ impl Explorer {
             {
                 return;
             }
+            self.begin_pane_pick(false, cx);
             self.search_select_only(ix);
             self.press.on_release = None;
             cx.notify();
@@ -1278,6 +1298,7 @@ impl Explorer {
         if self.selection.len() > 1 && self.selection.contains(name) {
             return;
         }
+        self.begin_pane_pick(false, cx);
         self.selection.select_only(&view, ix);
         self.cursor = Some(ix);
         self.press.on_release = None;
@@ -1300,6 +1321,9 @@ impl Explorer {
     ) -> bool {
         let m = event.modifiers();
         let previous = self.press.last_open.take();
+        if self.pane.selecting {
+            return false;
+        }
         if crate::prefs::single_click()
             && m.alt
             && !m.control

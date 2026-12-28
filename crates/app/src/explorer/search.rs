@@ -132,6 +132,7 @@ impl Explorer {
         if on {
             self.update_search(cx);
         } else {
+            self.end_pane_pick(cx);
             self.search.end();
             self.reset_search_pick();
             self.pc_query.close();
@@ -145,6 +146,7 @@ impl Explorer {
     /// hidden setting changes.
     pub(super) fn update_search(&mut self, cx: &mut Context<Self>) {
         // A new query starts a new selection.
+        self.end_pane_pick(cx);
         self.reset_search_pick();
         if self.shows_shelf() {
             self.list_shelf(Fresh::Query, cx);

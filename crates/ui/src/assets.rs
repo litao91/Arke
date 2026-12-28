@@ -74,6 +74,8 @@ icons![
     PaneSingle => "pane-single",
     PaneRows => "pane-rows",
     PaneGrid => "pane-grid",
+    PaneFourColumns => "pane-four-columns",
+    SelectAcrossPanes => "select-across-panes",
     Density => "density",
     Preview => "preview",
     Cloud => "cloud",

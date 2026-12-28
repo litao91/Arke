@@ -13,6 +13,7 @@
 /// The DLLs `windows/dll.rs::system_dll` checks for; keep them in the app's list too.
 const DELAY_LOADED: &[&str] = &[
     "cldapi.dll",
+    "windows.data.pdf.dll",
     "winhttp.dll",
     "rstrtmgr.dll",
     "netapi32.dll",

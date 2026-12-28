@@ -3,21 +3,37 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! PDF pages for the preview pane and Quick Look, rendered by Windows itself (`Windows.Data.Pdf`,
-//! built into Windows 10 and 11). No third-party PDF library: the page is rendered to PNG in an
-//! in-memory stream and decoded with the `image` crate. Background threads only.
+//! built into Windows 10 and 11). Render directly into a worker-owned surface. The stream
+//! renderer can keep its last DXGI factory until Windows.Data.Pdf unloads, when releasing it
+//! raises a DXGI exception. Owning the device also saves a PNG encode and decode per page.
+//! Background threads only.
 
 use std::path::Path;
 
 use arke_core::thumbs::Thumbnail;
-use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
+use windows::Data::Pdf::{PdfDocument, PdfPage};
 use windows::Storage::StorageFile;
-use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
+use windows::Win32::Foundation::{E_FAIL, HMODULE, POINT, REGDB_E_CLASSNOTREG};
+use windows::Win32::Graphics::Direct2D::Common::D2D_COLOR_F;
+use windows::Win32::Graphics::Direct3D::{
+    D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP,
+};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
+    D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device,
+    ID3D11DeviceContext, ID3D11Texture2D,
+};
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGISurface};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
-use windows::core::HSTRING;
-
-use crate::types::PdfRender;
+use windows::Win32::System::WinRT::Pdf::{PDF_RENDER_PARAMS, PdfCreateRenderer};
+use windows::core::{HSTRING, Interface};
 
 use crate::error::PlatformError;
+use crate::types::PdfRender;
+
+const PDF_DLL: &str = "windows.data.pdf.dll";
 
 /// Largest side rendered, whatever the caller asks for (a 4K Quick Look at 200 % stays sane).
 const MAX_SIDE: u32 = 4096;
@@ -38,6 +54,9 @@ pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) 
 /// Renders one page. Opens the file through the Storage API, so it must be local content (the
 /// caller skips cloud placeholders).
 pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
+    if !super::dll::system_dll(PDF_DLL) {
+        return Err(windows::core::Error::from(REGDB_E_CLASSNOTREG).into());
+    }
     // SAFETY: this background thread's own COM init; CoUninitialize only on success.
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let result = render(path, page, max);
@@ -59,35 +78,144 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     // Size in device-independent pixels, already rotated
     let size = pdf_page.Size()?;
     let (width, height) = fit_page(size.Width, size.Height, max);
-    let options = PdfPageRenderOptions::new()?;
-    options.SetDestinationWidth(width)?;
-    options.SetDestinationHeight(height)?;
-    let stream = InMemoryRandomAccessStream::new()?;
-    pdf_page
-        .RenderWithOptionsToStreamAsync(&stream, &options)?
-        .join()?;
+    // WARP is Windows' software renderer, also available without a working GPU driver.
+    let pixels = rasterize(&pdf_page, width, height, D3D_DRIVER_TYPE_HARDWARE)
+        .or_else(|_| rasterize(&pdf_page, width, height, D3D_DRIVER_TYPE_WARP));
     let _ = pdf_page.Close();
-    let len = u32::try_from(stream.Size()?).map_err(|_too_big| PlatformError::Unsupported)?;
-    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
-    let loaded = reader.LoadAsync(len)?.join()?;
-    let mut png = vec![0; loaded as usize];
-    reader.ReadBytes(&mut png)?;
-    let decoded = arke_core::thumbs::load_image(&png, image::ImageFormat::Png)
-        .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
-        .into_rgba8();
     Ok(PdfRender {
         pages,
         image: Thumbnail {
-            width: decoded.width(),
-            height: decoded.height(),
-            rgba: decoded.into_raw(),
+            width,
+            height,
+            rgba: pixels?,
         },
     })
+}
+
+fn texture(
+    device: &ID3D11Device,
+    desc: &D3D11_TEXTURE2D_DESC,
+) -> windows::core::Result<ID3D11Texture2D> {
+    let mut texture = None;
+    // SAFETY: the descriptor and output slot are live and no initial data is read.
+    unsafe { device.CreateTexture2D(desc, None, Some(&raw mut texture))? };
+    texture.ok_or_else(|| E_FAIL.into())
+}
+
+fn rasterize(
+    page: &PdfPage,
+    width: u32,
+    height: u32,
+    driver: D3D_DRIVER_TYPE,
+) -> windows::core::Result<Vec<u8>> {
+    let (mut device, mut context) = (None, None);
+    // SAFETY: the default adapter and feature levels, two local output slots.
+    unsafe {
+        D3D11CreateDevice(
+            None,
+            driver,
+            HMODULE::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            None,
+            D3D11_SDK_VERSION,
+            Some(&raw mut device),
+            None,
+            Some(&raw mut context),
+        )?;
+    }
+    let device = device.ok_or(E_FAIL)?;
+    let context = context.ok_or(E_FAIL)?;
+    let dxgi: IDXGIDevice = device.cast()?;
+    // SAFETY: the PDF component is present and the device outlives the renderer.
+    let renderer = unsafe { PdfCreateRenderer(&dxgi) }?;
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: width,
+        Height: height,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC {
+            Count: 1,
+            Quality: 0,
+        },
+        BindFlags: (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
+        ..Default::default()
+    };
+    let target = texture(&device, &desc)?;
+    let surface: IDXGISurface = target.cast()?;
+    let params = PDF_RENDER_PARAMS {
+        DestinationWidth: width,
+        DestinationHeight: height,
+        BackgroundColor: D2D_COLOR_F {
+            r: 1.,
+            g: 1.,
+            b: 1.,
+            a: 1.,
+        },
+        ..Default::default()
+    };
+    // SAFETY: the surface belongs to this device and covers the whole destination rectangle.
+    unsafe { renderer.RenderPageToSurface(page, &surface, POINT::default(), Some(&params))? };
+    let staging = texture(
+        &device,
+        &D3D11_TEXTURE2D_DESC {
+            Usage: D3D11_USAGE_STAGING,
+            BindFlags: 0,
+            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+            ..desc
+        },
+    )?;
+    // SAFETY: same dimensions, format and device, neither texture mapped.
+    unsafe { context.CopyResource(&staging, &target) };
+    read_pixels(&context, &staging)
+}
+
+fn read_pixels(
+    context: &ID3D11DeviceContext,
+    staging: &ID3D11Texture2D,
+) -> windows::core::Result<Vec<u8>> {
+    let mut desc = D3D11_TEXTURE2D_DESC::default();
+    // SAFETY: a valid texture and output slot. Derive the read bounds from the resource.
+    unsafe { staging.GetDesc(&raw mut desc) };
+    if desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM {
+        return Err(E_FAIL.into());
+    }
+    let row = desc.Width as usize * 4;
+    let mut rgba = Vec::with_capacity(row * desc.Height as usize);
+    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+    // SAFETY: staging is readable and has one subresource. Map waits for the copy to finish.
+    unsafe { context.Map(staging, 0, D3D11_MAP_READ, 0, Some(&raw mut mapped))? };
+    for y in 0..desc.Height as usize {
+        // SAFETY: each row has width BGRA pixels followed by optional padding. Copy just
+        // the pixels while mapped, including on the last row where padding may be absent.
+        let src = unsafe {
+            let start = mapped.pData.cast::<u8>().add(y * mapped.RowPitch as usize);
+            std::slice::from_raw_parts(start, row)
+        };
+        rgba.extend_from_slice(src);
+    }
+    // SAFETY: pairs with the successful Map, all borrows of the texture have ended.
+    unsafe { context.Unmap(staging, 0) };
+    for pixel in rgba.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Ok(rgba)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_pdf_component_is_reported_before_calling_the_renderer() {
+        crate::windows::dll::assert_not_loaded(&[PDF_DLL], "before the test");
+        let _missing = crate::windows::dll::pretend_missing(&[PDF_DLL]);
+        assert!(matches!(
+            render_page(Path::new("sample.pdf"), 0, (100, 100)),
+            Err(PlatformError::Os(error)) if error.is_class_not_registered()
+        ));
+        crate::windows::dll::assert_not_loaded(&[PDF_DLL], "after the gated call");
+    }
 
     #[test]
     fn pages_fit_the_box() {
@@ -106,7 +234,8 @@ mod tests {
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] /Contents 5 0 R >>",
+            "<< /Length 26 >>\nstream\n1 0 0 rg 0 0 100 200 re f\nendstream",
         ];
         let mut out = b"%PDF-1.4\n".to_vec();
         let mut offsets = Vec::new();
@@ -144,8 +273,14 @@ mod tests {
         assert_eq!(first.image.rgba.len(), 400 * 200 * 4);
         // Blank page: white
         assert_eq!(&first.image.rgba[..4], &[255, 255, 255, 255]);
-        let second = render_page(&path, 1, (400, 400)).unwrap();
-        assert_eq!((second.image.width, second.image.height), (200, 400));
+        // An odd width exercises padded row strides. The page is red, including the last row.
+        let second = render_page(&path, 1, (199, 400)).unwrap();
+        assert_eq!((second.image.width, second.image.height), (199, 398));
+        assert_eq!(second.image.rgba.len(), 199 * 398 * 4);
+        for y in [0, 197, 397] {
+            let start = (y * 199 + 99) * 4;
+            assert_eq!(&second.image.rgba[start..start + 4], &[255, 0, 0, 255]);
+        }
         // Past the end: the last page
         let past = render_page(&path, 9, (400, 400)).unwrap();
         assert_eq!((past.image.width, past.image.height), (200, 400));

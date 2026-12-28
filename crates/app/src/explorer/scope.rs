@@ -922,7 +922,22 @@ impl Explorer {
     /// The tab came to the front or went behind another one. What changed meanwhile is looked for
     /// when it is back.
     pub(crate) fn set_tab_behind(&mut self, behind: bool, cx: &mut Context<Self>) {
-        self.pane_pick = super::pane_selection::PanePick::Idle;
+        if behind {
+            if self.pane.docked_preview() {
+                self.close_quick_look(cx);
+            }
+            if self.pane.selecting {
+                self.clear_pane_pick();
+                self.pane.selecting = false;
+            }
+            // An ordinary range still belongs to this list when the user
+            // returns. A hidden pane must leave any shared Ctrl selection.
+            self.pane_pick = if self.has_local_pane_pick() {
+                super::pane_selection::PanePick::Local
+            } else {
+                super::pane_selection::PanePick::Idle
+            };
+        }
         self.pc_query.tab_behind = behind;
         self.ask_again_if_due(cx);
     }

@@ -305,7 +305,8 @@ impl Workspace {
             ExplorerEvent::ImportSettings(path) => {
                 self.import_settings_from_menu(path.clone(), window, cx);
             }
-            ExplorerEvent::PanePick { control } => self.on_pane_pick(source, *control, cx),
+            ExplorerEvent::PanePick { additive } => self.on_pane_pick(source, *additive, cx),
+            ExplorerEvent::ExitPaneSelection => self.exit_pane_selection(window, cx),
             ExplorerEvent::PaneCopy(action) => self.copy_panes(source, action, cx),
             ExplorerEvent::FocusOtherPane => {
                 if let Some(beside) = self.shown().next(Spot {

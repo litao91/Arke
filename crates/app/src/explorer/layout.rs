@@ -116,6 +116,15 @@ pub(super) fn columns(room: Pixels, name: Option<Pixels>, others: &[Pixels]) -> 
     }
 }
 
+/// In narrow four-pane lists, give a fragment of the first detail column to the filename.
+/// The horizontal scrollbar still reaches every detail, and widening the pane brings it back.
+pub(super) fn narrow_pane_name(room: Pixels, others: &[Pixels]) -> Option<Pixels> {
+    let first = *others.first()?;
+    let width = room + list_gutter() - row_pad_l();
+    let visible = width - theme::col_name() - col_gap();
+    (width > theme::col_name() && visible < first * 0.5).then(|| width.min(theme::col_name_max()))
+}
+
 /// Whether the preview pane fits at the current width, decided before each render. In a narrow
 /// pane it narrows (down to [`preview_min()`]) and then hides so the list keeps its minimum; the
 /// Details columns keep their widths and scroll sideways instead.
@@ -322,38 +331,58 @@ pub(crate) struct SharedPreview {
     pub(crate) room: Pixels,
     /// The room it was laid out in (the panes' width): what a dragged width is kept a share of.
     pub(crate) content: Pixels,
+    /// A four-pane layout lends the other columns to the preview, top to bottom.
+    /// This does not change the saved size of either the lists or the floating viewer.
+    pub(crate) dock_height: Option<Pixels>,
 }
 
 impl SharedPreview {
+    pub(crate) fn docked(content: Pixels, height: Pixels, columns: usize) -> Self {
+        let gap = shared_gap();
+        let list = (content / columns as f32).max(theme::scaled_px(190.));
+        let width = (content - list - gap).max(px(1.));
+        Self {
+            width,
+            room: width,
+            content,
+            dock_height: Some((height - gap).max(px(1.))),
+        }
+    }
+
+    pub(crate) fn dock_size(self) -> Option<gpui::Size<Pixels>> {
+        self.dock_height
+            .map(|height| gpui::size(self.width, height))
+    }
+
     /// Room the preview takes at the right end of the tab, its gap to the right pane included.
     pub(crate) fn reserve(self) -> Pixels {
         self.width + shared_gap()
     }
 }
 
-/// The shared preview of a split tab `content` wide (the window minus the sidebar) in a window
-/// `window` wide. `ratio` is the left pane's share of what the preview leaves and `mins` each
-/// pane's narrowest list ([`list_min`]) and `wants` what shows each pane's columns in full
-/// ([`list_want`]). Like one pane's preview in [`fit`]: it gives up width first, down to
-/// [`preview_min()`], to leave both panes their full columns; then the panes narrow towards
-/// `mins`, and only when even that doesn't fit beside the minimum preview does it hide (`None`).
+/// One preview at the right of all visible panes. Each list gives its share of
+/// the usable width, its minimum and its preferred width. The preview shrinks
+/// until the most constrained list fits or there is no room for the preview.
 pub(crate) fn shared_preview(
     window: Pixels,
     content: Pixels,
-    ratio: f32,
-    mins: [Pixels; 2],
-    wants: [Pixels; 2],
+    lists: impl IntoIterator<Item = (f32, Pixels, Pixels)>,
     user: Option<Pixels>,
     user_room: Option<Pixels>,
 ) -> Option<SharedPreview> {
     let user = user_width(user, user_room, content);
-    let ratio = ratio.clamp(0.05, 0.95);
-    let left = |w: [Pixels; 2]| (w[0] / ratio).max(w[1] / (1. - ratio));
-    let hard = content - shared_gap() - left(mins);
+    let mut minimum = Pixels::ZERO;
+    let mut preferred = Pixels::ZERO;
+    for (share, bare, full) in lists {
+        let share = share.clamp(0.05, 1.);
+        minimum = minimum.max(bare / share);
+        preferred = preferred.max(full / share);
+    }
+    let hard = content - shared_gap() - minimum;
     if hard < preview_min() {
         return None;
     }
-    let room = (content - shared_gap() - left(wants))
+    let room = (content - shared_gap() - preferred)
         .max(preview_min())
         .min(hard);
     // A width the user dragged to is kept while the panes' bare lists fit, their columns
@@ -364,6 +393,7 @@ pub(crate) fn shared_preview(
         width: preview_width(window, user).min(kept),
         room: hard.min(preview_drag_max()),
         content,
+        dock_height: None,
     })
 }
 
@@ -761,27 +791,25 @@ mod tests {
     /// lists don't fit beside it; the panes share what it leaves by the divider.
     #[test]
     fn shared_preview_narrows_then_hides() {
-        let mins = [bare(), bare()];
-        let wants = [comfy(), comfy()];
+        let lists = |left| [(left, bare(), comfy()), (1. - left, bare(), comfy())];
         let window = crate::theme::scaled_px(1600.);
         let want = preview_width(window, None);
         let roomy = comfy() * 2. + shared_gap() + crate::theme::scaled_px(500.);
-        let wide = shared_preview(window, roomy, 0.5, mins, wants, None, None).expect("fits");
+        let wide = shared_preview(window, roomy, lists(0.5), None, None).expect("fits");
         assert_eq!(wide.width, want);
         assert_eq!(wide.reserve(), want + shared_gap());
         // Both panes' columns are cramped: the preview is at its minimum, the panes still full.
         let cramped = comfy() * 2. + shared_gap() + preview_min() - px(1.);
-        let f = shared_preview(window, cramped, 0.5, mins, wants, None, None).expect("fits");
+        let f = shared_preview(window, cramped, lists(0.5), None, None).expect("fits");
         assert_eq!(f.width, preview_min());
         // Exactly two bare lists, the gap and the minimum preview.
         let tight = bare() * 2. + shared_gap() + preview_min();
-        let f = shared_preview(window, tight, 0.5, mins, wants, None, None)
-            .expect("fits at its minimum");
+        let f = shared_preview(window, tight, lists(0.5), None, None).expect("fits at its minimum");
         assert_eq!(f.width, preview_min());
-        assert!(shared_preview(window, tight - px(1.), 0.5, mins, wants, None, None).is_none());
+        assert!(shared_preview(window, tight - px(1.), lists(0.5), None, None).is_none());
         // An uneven divider: the narrower side decides.
         let uneven = comfy() * 3. + shared_gap();
-        let left = shared_preview(window, uneven, 0.4, mins, wants, None, None).expect("fits");
+        let left = shared_preview(window, uneven, lists(0.4), None, None).expect("fits");
         assert_eq!(
             left.room,
             (uneven - shared_gap() - bare() / 0.4).min(preview_drag_max())
@@ -791,9 +819,7 @@ mod tests {
         let dragged = shared_preview(
             window,
             content,
-            0.5,
-            mins,
-            wants,
+            lists(0.5),
             Some(crate::theme::scaled_px(900.)),
             None,
         )
@@ -804,10 +830,10 @@ mod tests {
         // one a share of it (the panes keep their bare lists).
         let user = Some(crate::theme::scaled_px(300.));
         let big = comfy() * 2. + shared_gap() + crate::theme::scaled_px(900.);
-        let back = shared_preview(window, big, 0.5, mins, wants, user, Some(big)).expect("fits");
+        let back = shared_preview(window, big, lists(0.5), user, Some(big)).expect("fits");
         assert_eq!(back.width, crate::theme::scaled_px(300.));
         let small = big * 0.9;
-        let less = shared_preview(window, small, 0.5, mins, wants, user, Some(big)).expect("fits");
+        let less = shared_preview(window, small, lists(0.5), user, Some(big)).expect("fits");
         assert!(less.width < back.width && less.width >= preview_min());
     }
 
@@ -855,6 +881,18 @@ mod tests {
             f.preview && (f.preview_w - expected).abs() <= px(0.01),
             "{f:?}"
         );
+    }
+
+    #[test]
+    fn narrow_panes_give_a_clipped_detail_to_the_name() {
+        let first = crate::theme::col_modified();
+        let base = crate::theme::col_name() + col_gap() + row_pad_l() - list_gutter();
+        let room = base + first * 0.2;
+        let name = narrow_pane_name(room, &[first]);
+        assert_eq!(name, Some(room + list_gutter() - row_pad_l()));
+        assert!(columns(room, name, &[first]).row > room);
+        assert_eq!(narrow_pane_name(base + first, &[first]), None);
+        assert_eq!(narrow_pane_name(room, &[]), None);
     }
 
     /// Columns are laid out left to right: the row is its padding, Name and each other column

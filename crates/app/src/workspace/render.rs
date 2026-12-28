@@ -157,7 +157,7 @@ impl Render for Workspace {
             // Under everything else.
             .children(super::grain::frame_layer())
             .when(
-                self.dividers.panes || self.dividers.sidebar,
+                self.dividers.panes.is_some() || self.dividers.sidebar,
                 gpui::Styled::cursor_col_resize,
             )
             .when(
@@ -219,6 +219,12 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &super::PaneGrid, window, cx| {
                 this.set_pane_layout(crate::settings::PaneLayout::Grid, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::PaneFourColumns, window, cx| {
+                this.set_pane_layout(crate::settings::PaneLayout::FourColumns, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::SelectAcrossPanes, window, cx| {
+                this.toggle_pane_selection(window, cx);
             }))
             .on_action(cx.listener(|this, _: &super::FocusPane1, window, cx| {
                 this.focus_slot(0, window, cx);
@@ -446,9 +452,7 @@ impl Render for Workspace {
             // the drag card at once (#1474).
             .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, window, cx| {
                 crate::explorer::keys_changed_mid_drag(window, cx);
-                if !event.modifiers.control {
-                    this.release_pane_picks(cx);
-                }
+                this.pane_control_changed(event.modifiers.control, cx);
             }))
             .child(body)
             .child(Self::watch_pointer_exit(cx))

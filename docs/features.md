@@ -83,9 +83,17 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   with its own, and a tab moved to another window keeps its history too. Both keep what the tab was
   searched for as well.
 - The title bar's [pane layouts](tsqdir.md#split-a-window) show one folder, two side by side,
-  two stacked or four in a grid. Drag the dividers or double-click to center them. Switching
+  two stacked, four in a grid or four side by side. Drag a divider to resize neighboring panes. Switching
   layouts keeps hidden folders and their history in the same tab. Alt+1 through Alt+4 focus
   the visible slots. Ctrl+Shift+R refreshes them together.
+- In the grid or four columns, Space opens a full-height preview beside the active column.
+  It fills half of the grid or three of the four columns. Space again restores the lists.
+- **Select across panes** (Ctrl+Shift+M) shows checkboxes and a combined count. Click to
+  toggle items or Shift+click to add a range. Clear selection keeps the checkboxes visible.
+  Esc exits. With the mode off, Ctrl+click starts with the files you selected in the pane
+  that was active when you pressed Ctrl. Ctrl+click in any pane to add or remove files.
+  Ctrl+C copies the files and Ctrl+Shift+C copies their paths.
+
 - The original Split command shows two folders side by side, with one shared preview,
   synchronized browsing and folder compare. Each
   pane has its own row with Up, its path and its view buttons, so each side keeps its own filter.
@@ -215,6 +223,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - A resizable preview pane and Quick Look (Space) for images (SVG too), camera raw files, PDF, Word,
   Excel and PowerPoint, text and code with syntax highlighting, Markdown, archives, `.gz` files and
   folders. Quick Look also plays videos and audio files.
+- The **Details** switch at the top of the preview pane shows or hides the item's properties
+  or a summary of several selected items. The setting is shared across layouts and saved
+  between sessions. Quick Look keeps its own controls.
 - The details under the preview stand beside their labels, or under them where the pane is too
   narrow for both (long labels, as in German or Russian).
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,

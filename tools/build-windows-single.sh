@@ -27,12 +27,18 @@ fi
 # Verify the staged copy before replacing an earlier delivery. The compiler may leave
 # debug symbols, import libraries and other build products in its output directory.
 mkdir -p dist
+filename="Carol's Explorer.exe"
 stage=$(mktemp -d dist/.arke-XXXXXXXX)
+delivery_stage=
 cleanup() {
     for file in "$stage/headers" "$stage/arke.exe"; do
         if [[ -f $file ]]; then unlink "$file"; fi
     done
     rmdir "$stage"
+    if [[ -n $delivery_stage ]]; then
+        if [[ -f $delivery_stage/$filename ]]; then unlink "$delivery_stage/$filename"; fi
+        rmdir "$delivery_stage"
+    fi
 }
 trap cleanup EXIT
 cp "$CARGO_TARGET_DIR/$target/release/arke.exe" "$stage/arke.exe"
@@ -44,6 +50,19 @@ if grep -iE 'Name: (VCRUNTIME|MSVCP[0-9]|CONCRT|libgcc|libwinpthread).*\.dll' "$
     echo "Unexpected runtime dependency. Check the static CRT configuration." >&2
     exit 1
 fi
-output="dist/Carol's Explorer.exe"
+output="dist/$filename"
 mv -fT -- "$stage/arke.exe" "$output"
 sha256sum "$output"
+
+# Keep the destination local to this checkout. Stage on its filesystem so a
+# failed copy or a locked Windows executable leaves the previous build intact.
+if directory=$(git config --local --get arke.windowsOutputDirectory 2>/dev/null) && [[ -n $directory ]]; then
+    delivery_stage=$(mktemp -d -- "$directory/.carol-release-XXXXXXXX")
+    cp -- "$output" "$delivery_stage/$filename"
+    cmp -- "$output" "$delivery_stage/$filename"
+    if ! mv -fT -- "$delivery_stage/$filename" "$directory/$filename"; then
+        echo "Could not replace $directory/$filename. The verified build is at $output." >&2
+        exit 1
+    fi
+    sha256sum "$directory/$filename"
+fi

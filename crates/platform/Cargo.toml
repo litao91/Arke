@@ -60,8 +60,10 @@ workspace = true
 features = [
     # The share panel (windows/share.rs)
     "ApplicationModel_DataTransfer",
-    # PDF previews (Windows.Data.Pdf renders a page into an in-memory stream)
+    # PDF previews (Windows.Data.Pdf draws into a Direct3D surface owned by the worker)
     "Data_Pdf",
+    "Win32_System_WinRT_Pdf",
+    "Win32_Graphics_Direct2D_Common",
     # Skip background update downloads on a metered connection (ConnectionCost)
     "Networking_Connectivity",
     "Storage",

@@ -144,8 +144,12 @@ impl Explorer {
         } else {
             0.32
         };
+        // Even a narrow fourth column needs a clickable places menu beside the filter.
+        let menu =
+            super::layout::paper_margin() + theme::h_ctl() + theme::s_8() * 3. + theme::s_4();
         let width = (self.measured.paper_width * fraction)
-            .clamp(theme::scaled_px(132.), theme::scaled_px(330.));
+            .clamp(theme::scaled_px(132.), theme::scaled_px(330.))
+            .min((self.measured.paper_width - menu).max(theme::scaled_px(70.)));
         self.sync_search_placeholder(width, window, cx);
         let slot = self.pane.slot;
         strip = strip.child(self.drive_row(width + theme::s_8(), window, cx));

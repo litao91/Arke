@@ -821,10 +821,12 @@ pub(crate) enum ExplorerEvent {
     Activated,
     /// Dual pane: switch to the other side.
     FocusOtherPane,
-    /// A fresh Ctrl selection is shared by the visible panes until an ordinary selection.
+    /// Add to the visible selection or replace it with this pane's selection.
     PanePick {
-        control: bool,
+        additive: bool,
     },
+    /// Escape in a list ends the window's explicit multi-pane selection.
+    ExitPaneSelection,
     /// Gather the participating panes only at the time a copy is requested.
     PaneCopy(PaneCopy),
     /// Tab (`true`) or Shift+Tab was pressed where the pane has its own meaning for the key and
@@ -945,8 +947,10 @@ pub(crate) struct PaneInfo {
     pub(crate) zoom: u16,
     /// Show local navigation and drive shortcuts on this explorer.
     pub(crate) drives: bool,
-    /// Two panes are drawn, this one and another.
+    /// More than one pane is drawn.
     pub(crate) split: bool,
+    /// Clicks toggle check marks without holding a modifier.
+    pub(crate) selecting: bool,
     /// The window has two folders beside each other: [`Self::split`], or one waiting behind this
     /// pane because the window is too narrow for both.
     pub(crate) beside: bool,
@@ -977,6 +981,12 @@ pub(crate) struct PaneInfo {
     pub(crate) pair_toggles: bool,
 }
 
+impl PaneInfo {
+    pub(crate) fn docked_preview(&self) -> bool {
+        self.preview_host.is_some_and(|p| p.dock_height.is_some())
+    }
+}
+
 impl Default for PaneInfo {
     fn default() -> Self {
         Self {
@@ -984,6 +994,7 @@ impl Default for PaneInfo {
             zoom: 100,
             drives: false,
             split: false,
+            selecting: false,
             beside: false,
             active: true,
             targets: PaneTargets::default(),

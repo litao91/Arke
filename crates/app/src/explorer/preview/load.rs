@@ -1310,6 +1310,10 @@ impl PreviewPane {
         if self.preview.as_ref().map(|p| &p.path) != preview.as_ref().map(|p| &p.path) {
             self.previewer.scroll.set_offset(point(px(0.), px(0.)));
             self.previewer.look_scroll.set_offset(point(px(0.), px(0.)));
+            self.previewer
+                .info_scroll
+                .0
+                .set_offset(point(px(0.), px(0.)));
         }
         self.preview = preview;
     }

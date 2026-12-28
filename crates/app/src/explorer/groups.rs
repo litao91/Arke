@@ -1167,7 +1167,8 @@ impl Explorer {
                     return;
                 };
                 // Ctrl adds to the existing selection.
-                let mut names: Vec<std::sync::Arc<str>> = if event.modifiers().control {
+                this.begin_pane_pick(event.modifiers().control, cx);
+                let mut names: Vec<std::sync::Arc<str>> = if event.modifiers().control || this.pane.selecting {
                     this.selection.names().cloned().collect()
                 } else {
                     Vec::new()

@@ -79,7 +79,7 @@ Changing files:
 | Delete, Ctrl+D | Move to the Recycle Bin |
 | Shift+Delete | Delete permanently |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
-| Ctrl+Shift+C | Copy paths for the selected items, including Ctrl-click selections across panes |
+| Ctrl+Shift+C | Copy paths for the selected items, including selections across panes |
 | Ctrl+Shift+N | New folder |
 | Ctrl+Z | Undo the last file operation |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
@@ -339,14 +339,24 @@ The menus of a tab, a sidebar row, the Back and Forward history and the cards on
 | Tab · Shift+Tab | Next or previous file list or focus stop |
 | Alt+1 … Alt+4 | Focus a visible pane by slot. The stacked layout uses 1 and 3. |
 | Ctrl+Shift+R | Refresh all visible panes |
-| Alt+C | Copy to the paired pane in the same row, or the other visible pane in a stacked layout |
+| Ctrl+Shift+M | Enter or exit **Select across panes** |
+| Alt+C | Copy to the paired pane (1 ↔ 2 and 3 ↔ 4 in four columns) |
 | Alt+M | Move from the active pane to the paired pane |
 | Ctrl+Shift+S | Synchronized browsing |
 | Ctrl+Shift+D | Compare folders |
 
-Open a folder in a split from Go to folder with Shift+Enter. Choose **Single pane**, **Two panes side by side**, **Two panes stacked** or **Four panes in a grid** in the title bar or command palette. In a grid, compare and synchronized browsing use the top row.
+Open a folder in a split from Go to folder with Shift+Enter. The title bar and command palette offer **Single pane**, **Two panes side by side**, **Two panes stacked**, **Four panes in a grid** and **Four panes side by side**. Compare and synchronized browsing use the first two visible panes.
 
-Hold **Ctrl** and click items in different panes to start a fresh selection. Earlier highlights are excluded. Release Ctrl and press **Ctrl+C** to copy the files or **Ctrl+Shift+C** to copy their paths. Use **Shift+F10** and **Copy to pane** to choose a destination by position and folder. **Alt+C** and **Alt+M** use the paired pane. Move, cut and delete are confined to the active pane. See the [pane guide](tsqdir.md).
+Press **Ctrl+Shift+P** and choose **Show or hide the preview's details** to change the **Details** switch in every preview pane.
+
+In either four-pane layout, **Space** opens Quick Look to the right of the current column. Press **Space** again or **Esc** to close it and restore the original widths.
+
+**Ctrl+Shift+M** shows checkboxes. Click to toggle files in any pane. **Shift+click** adds a range. Switch panes with **Alt+1** through **Alt+4**, move with the arrow keys and toggle a file with **Ctrl+Space**. **Ctrl+A** selects the entire active list and keeps other panes checked. **Esc** exits and clears the checks.
+
+With **Select across panes** off, start with any files you selected in the pane that was active when you pressed **Ctrl**. **Ctrl+click** toggles files in any pane and **Ctrl+Shift+click** adds a range. You can release Ctrl and press it again to continue. A plain click starts over. **Ctrl+A** replaces the selection with the active list.
+
+**Ctrl+C** copies selected files and **Ctrl+Shift+C** copies their paths. Use **Shift+F10** and **Copy to pane** to choose a destination by position and folder. Move, cut and delete act on the active pane. See the [pane guide](tsqdir.md).
+
 
 ## Settings
 

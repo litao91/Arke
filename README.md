@@ -2,13 +2,16 @@
 
 <h1 align="center">Carol's Explorer</h1>
 
-Based on Arke. Modified 2026-12-27.
+Based on Arke. Modified 2026-12-28.
 
 A Windows file manager with up to four independently browsable panes. Switch between one pane,
-two side by side, two stacked or a four-pane grid using the title bar. Drag either divider to resize.
+two side by side, two stacked, a 2×2 grid or four full-height columns using the title bar.
 
 - Run **`Carol's Explorer.exe`** on x64 Windows. The application bundles its resources and needs no installation.
-- Hold **Ctrl** while clicking files across panes. **Ctrl+C** copies the files and **Ctrl+Shift+C** copies their paths. Earlier highlights stay out.
+- Click **Select across panes** or press **Ctrl+Shift+M**. Click files in any pane to check or uncheck them. **Ctrl+C** copies files and **Ctrl+Shift+C** copies paths. **Esc** exits selection mode.
+- With **Select across panes** off, select one or more files in the active pane. Hold **Ctrl** and click files in any pane to add or remove them.
+- Click **Preview pane** before or after selecting a file. The **Details** switch at the top shows or hides its type, size and other properties. All layouts remember the same choice.
+- In either four-pane layout, select a file and press **Space**. The preview fills the right half of the grid or three columns. **Space** again restores all the lists.
 - Use **Alt+C** to copy to the paired pane, or right-click and choose **Copy to pane** for a named destination.
 - Open the lightning bolt for **File tools**. Right-click files for **Audit status**. **Ctrl+Shift+P** opens the command palette.
 

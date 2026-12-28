@@ -16,7 +16,7 @@ use crate::settings::PaneLayout;
 pub(crate) struct PaneTargets {
     folders: Option<Rc<[Option<PathBuf>]>>,
     from: usize,
-    stacked: bool,
+    layout: Option<PaneLayout>,
 }
 
 impl PaneTargets {
@@ -30,10 +30,9 @@ impl PaneTargets {
         if layout == PaneLayout::Single {
             return Self::default();
         }
-        let stacked = layout == PaneLayout::Rows;
         // Layout is refreshed every frame. Keep the shared paths until a folder actually
         // changes. No path copies or menu formatting while scrolling the lists.
-        if self.stacked == stacked
+        if self.layout == Some(layout)
             && self.folders().len() == count
             && self
                 .folders()
@@ -47,7 +46,7 @@ impl PaneTargets {
         Self {
             folders: Some(folders),
             from: 0,
-            stacked,
+            layout: Some(layout),
         }
     }
 
@@ -60,6 +59,13 @@ impl PaneTargets {
 
     fn folders(&self) -> &[Option<PathBuf>] {
         self.folders.as_deref().unwrap_or_default()
+    }
+
+    pub(super) fn large_preview(&self) -> bool {
+        matches!(
+            self.layout,
+            Some(PaneLayout::Grid | PaneLayout::FourColumns)
+        )
     }
 
     pub(super) fn others(&self) -> impl Iterator<Item = (usize, &Path)> {
@@ -90,9 +96,12 @@ impl PaneTargets {
     }
 
     pub(super) fn position(&self, index: usize) -> String {
+        if self.layout == Some(PaneLayout::FourColumns) {
+            return t!("pane.column", index = index + 1).into_owned();
+        }
         match (self.folders().len(), index) {
-            (2, 0) if self.stacked => t!("pane.top"),
-            (2, 1) if self.stacked => t!("pane.bottom"),
+            (2, 0) if self.layout == Some(PaneLayout::Rows) => t!("pane.top"),
+            (2, 1) if self.layout == Some(PaneLayout::Rows) => t!("pane.bottom"),
             (2, 0) => t!("pane.left"),
             (2, 1) => t!("pane.right"),
             (3, 2) => t!("pane.bottom"),

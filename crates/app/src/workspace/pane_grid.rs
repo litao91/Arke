@@ -11,8 +11,10 @@ use std::time::Instant;
 use gpui::{AnyElement, App, Context, Entity, Window, div, prelude::*};
 use rust_i18n::t;
 
-use super::{Tab, Workspace};
+use super::{Tab, TooltipBelowExt as _, Workspace};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::{Explorer, PaneCopy};
 use crate::settings::{PaneGrid, PaneLayout};
 use crate::shell::{KnownFolder, PlaceKind};
@@ -44,13 +46,14 @@ impl Tab {
     pub(super) fn restore_grid(&mut self, grid: Option<PaneGrid>, active: usize) {
         self.pair.grid = grid
             .map(|g| PaneGrid {
-                layout: g.layout,
                 row_ratio: g.row_ratio.clamp(0.15, 0.85),
+                ..g
             })
             .or_else(|| {
                 (self.panes.len() > 2).then_some(PaneGrid {
                     layout: PaneLayout::Grid,
                     row_ratio: 0.5,
+                    column_splits: None,
                 })
             });
         self.active_pane = if self.visible_slots().any(|p| p == active) {
@@ -62,10 +65,26 @@ impl Tab {
 }
 
 impl Workspace {
+    /// Capture only the origin of an ordinary selection. The files stay in the
+    /// list, so pressing Ctrl for a shortcut neither gathers paths nor redraws.
+    pub(super) fn pane_control_changed(&self, held: bool, cx: &mut Context<Self>) {
+        let shown = self.drawn();
+        if !shown.is_split() || self.pane_tools.selecting.is_some() {
+            return;
+        }
+        for spot in shown.spots() {
+            let view = self.view_at(spot);
+            if view.read(cx).has_local_pane_pick() {
+                let active = view == self.active_view();
+                view.update(cx, |e, _| e.pane_control_changed(held, active));
+            }
+        }
+    }
+
     pub(super) fn on_pane_pick(
         &self,
         source: &Entity<Explorer>,
-        control: bool,
+        additive: bool,
         cx: &mut Context<Self>,
     ) {
         let shown = self.drawn();
@@ -75,18 +94,109 @@ impl Workspace {
         for spot in shown.spots() {
             let view = self.view_at(spot);
             if view != source && self.page_icon(view.entity_id()).is_none() {
-                view.update(cx, |e, cx| e.other_pane_picked(control, cx));
+                view.update(cx, |e, cx| e.other_pane_picked(additive, cx));
             }
         }
     }
 
-    pub(super) fn release_pane_picks(&self, cx: &mut Context<Self>) {
+    pub(super) fn clear_pane_picks(&self, cx: &mut Context<Self>) {
         for spot in self.drawn().spots() {
             let view = self.view_at(spot);
-            if view.read(cx).in_pane_pick() {
-                view.update(cx, |e, _| e.release_pane_pick());
+            if view.read(cx).in_pane_pick() && self.page_icon(view.entity_id()).is_none() {
+                view.update(cx, |e, cx| {
+                    e.clear_pane_pick();
+                    cx.notify();
+                });
             }
         }
+    }
+
+    /// A stable place for actions on the whole selection. Each pane's status bar keeps
+    /// showing just its own selection, which is what move, cut and delete operate on.
+    fn selection_controls(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.pane_tools.selecting.is_some() {
+            return None;
+        }
+        let (count, panes) = self.pane_tools.selection?;
+        let summary = t!(
+            "pane.selection",
+            count = arke_core::format::format_count(count),
+            panes = panes
+        )
+        .into_owned();
+        // Tabs or a shared search field need more room in the same row.
+        let crowded = Self::tabs_in_title(cx) || !self.pane_tools.drives;
+        let compact = self.panes_width_hint() < theme::scaled_px(if crowded { 980. } else { 720. });
+        let mut group = div()
+            .id("pane-selection")
+            .debug_selector(|| "pane-selection".to_owned())
+            .flex()
+            .flex_none()
+            .items_center()
+            .ml(theme::s_8())
+            .pl(theme::s_4())
+            .pr(theme::s_2())
+            .h(theme::h_ctl_sm())
+            .rounded(theme::r_8())
+            .bg(theme::signal_wash())
+            .child(
+                div()
+                    .id("pane-selection-count")
+                    .a11y_live(gpui::Role::Status, summary.clone())
+                    .text_color(theme::text())
+                    .text_size(theme::fs_12())
+                    .font_weight(theme::FW_STRONG)
+                    .mr(theme::s_4())
+                    // Proportional digits can move the buttons even from 7 to 8. Keep
+                    // the title row's measured width stable to avoid a second frame.
+                    .w(theme::scaled_px(if compact { 118. } else { 152. }))
+                    .flex_none()
+                    .text_center()
+                    .truncate()
+                    .tooltip_below(summary.clone())
+                    .child(summary.clone()),
+            );
+        if !compact {
+            for (id, icon, label, command, action) in [
+                (
+                    "pane-copy-files",
+                    Icon::Copy,
+                    t!("cmd.copy"),
+                    "copy",
+                    PaneCopy::Files,
+                ),
+                (
+                    "pane-copy-paths",
+                    Icon::CopyPath,
+                    t!("cmd.copy_as_path"),
+                    "copy_as_path",
+                    PaneCopy::Paths,
+                ),
+            ] {
+                let hint = crate::commands::with_key(format!("{label} · {summary}"), command, cx);
+                group = group.child(
+                    IconButton::new(id, icon, hint.clone())
+                        .size(IconButtonSize::Compact)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.copy_panes(this.active_view(), &action, cx);
+                        }))
+                        .into_div()
+                        .tooltip_below(hint),
+                );
+            }
+        }
+        let clear = format!("{} (Esc)", t!("tools.clear_selection"));
+        Some(
+            group
+                .child(
+                    IconButton::new("pane-clear-selection", Icon::Close, clear.clone())
+                        .size(IconButtonSize::Compact)
+                        .on_click(cx.listener(|this, _, _, cx| this.clear_pane_picks(cx)))
+                        .into_div()
+                        .tooltip_below(clear),
+                )
+                .into_any_element(),
+        )
     }
 
     /// Materialize paths only when copying. Preserve pane and row order, including in a
@@ -103,12 +213,17 @@ impl Workspace {
             let view = self.view_at(spot);
             let pane = view.read(cx);
             if pane.in_pane_pick() && self.page_icon(view.entity_id()).is_none() {
+                let out = items.get_or_insert_with(Vec::new);
+                // A search can have a current hit without any explicit selection.
+                if pane.pane_pick_count() == 0 {
+                    continue;
+                }
                 let selected = pane.menu_targets();
-                if let Some(items) = &mut items {
-                    multiple |= !items.is_empty() && !selected.is_empty();
-                    items.extend(selected);
+                if out.is_empty() {
+                    *out = selected;
                 } else {
-                    items = Some(selected);
+                    multiple |= !selected.is_empty();
+                    out.extend(selected);
                 }
             }
         }
@@ -188,8 +303,16 @@ impl Workspace {
         let paths: Vec<_> = (count..wanted).map(|i| self.slot_path(i, cx)).collect();
         self.add_panes(ix, paths, window, cx);
         let tab = &mut self.tabs[ix];
-        let row_ratio = tab.pair.grid.map_or(0.5, |g| g.row_ratio);
-        tab.restore_grid(Some(PaneGrid { layout, row_ratio }), tab.active_pane);
+        let mut grid = tab.pair.grid.unwrap_or(PaneGrid {
+            layout,
+            row_ratio: 0.5,
+            column_splits: None,
+        });
+        grid.layout = layout;
+        if count == 3 && wanted == 4 {
+            grid.column_splits = None;
+        }
+        tab.restore_grid(Some(grid), tab.active_pane);
         // Recompute comparison marks for the new main pair. Never sync a hidden folder.
         if let Some(compare) = tab.pair.compare.take() {
             compare.end(cx);
@@ -203,7 +326,7 @@ impl Workspace {
         {
             tab.pair.synced = false;
         }
-        self.dividers.panes = false;
+        self.dividers.panes = None;
         self.dividers.rows = false;
         self.sync_locks(cx);
         self.focus_active(window, cx);
@@ -260,6 +383,12 @@ impl Workspace {
                 Icon::PaneGrid,
                 t!("cmd.pane_grid"),
             ),
+            (
+                PaneLayout::FourColumns,
+                "pane-four-columns",
+                Icon::PaneFourColumns,
+                t!("cmd.pane_four_columns"),
+            ),
         ] {
             let segment = crate::explorer::view_segment(
                 id,
@@ -277,7 +406,9 @@ impl Workspace {
                 .items_center()
                 .pr(theme::s_6())
                 .child(group)
+                .children(self.pane_selection_toggle(cx))
                 .children(self.title_tools(cx))
+                .children(self.selection_controls(cx))
                 .into_any_element(),
         )
     }

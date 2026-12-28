@@ -23,6 +23,10 @@ pub(super) struct PaneTools {
     width: u16,
     drag: Option<(Pixels, u16)>,
     pub(super) drives: bool,
+    /// The first pane of the split in explicit selection mode. Never saved to disk.
+    pub(super) selecting: Option<gpui::EntityId>,
+    /// Selected rows and contributing panes, including zero in explicit selection mode.
+    pub(super) selection: Option<(usize, usize)>,
     topmost: bool,
     zoom_carry: f32,
 }
@@ -32,6 +36,14 @@ fn thickness() -> Pixels {
 }
 
 impl PaneTools {
+    pub(super) fn selection_height(&self) -> Pixels {
+        if self.selecting.is_some() {
+            theme::h_ctl_sm() + theme::s_6() * 2.
+        } else {
+            px(0.)
+        }
+    }
+
     pub(super) fn width(&self) -> Pixels {
         match self.dock {
             Some(QuickDock::Left | QuickDock::Right) => theme::scaled_px(f32::from(self.width)),

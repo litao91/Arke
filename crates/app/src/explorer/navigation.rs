@@ -322,7 +322,7 @@ impl Explorer {
             self.printers = Printers::Stay;
         }
         if kind != NavKind::Refresh {
-            self.begin_pane_pick(false, cx);
+            self.end_pane_pick(cx);
             // The folder this pane couldn't open yet, tried again (Retry, or its server is back):
             // the search waiting for it stays, and so does one across the PC, whatever is under it.
             let keeps_search = (self.search.kept.is_some() || self.search.global)

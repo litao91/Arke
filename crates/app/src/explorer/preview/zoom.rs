@@ -606,7 +606,10 @@ impl PreviewPane {
     /// Quick Look's image area: the stage between the title and bottom bars. Computed from the
     /// window rather than measured, so the first frame and the PDF render size already match.
     pub(super) fn look_area(&self) -> gpui::Size<Pixels> {
-        look_stage(self.props.screen.0)
+        self.props.look_dock.map_or_else(
+            || look_stage(self.props.screen.0),
+            super::quick_look::look_stage_for_card,
+        )
     }
 
     /// Box a PDF page fits in on the stage (inside the room around it).
