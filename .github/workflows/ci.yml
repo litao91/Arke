@@ -290,7 +290,7 @@ jobs:
         with:
           persist-credentials: false
       # actionlint isn't in taiki-e/install-action's list: the maintained wrapper action.
-      - uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+      - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: zizmor
