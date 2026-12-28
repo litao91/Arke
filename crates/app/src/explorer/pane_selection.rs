@@ -69,7 +69,7 @@ impl Explorer {
                 self.clear_pane_pick();
             }
             self.pane_pick = PanePick::Shared;
-            self.press.hover_pick = None;
+            self.press.hover_pick.clear();
             self.press.rename_wait = None;
         } else if self.pane.selecting {
             self.clear_pane_pick();
@@ -110,7 +110,7 @@ impl Explorer {
     pub(crate) fn clear_pane_pick(&mut self) {
         self.pane_pick = PanePick::Idle;
         self.press.on_release = None;
-        self.press.hover_pick = None;
+        self.press.hover_pick.clear();
         if self.search.mode {
             // Search usually treats the current hit as selected until the first interaction.
             self.search_pick.picked = true;

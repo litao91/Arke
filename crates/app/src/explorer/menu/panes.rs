@@ -6,8 +6,6 @@
 
 use std::path::PathBuf;
 
-use rust_i18n::t;
-
 use super::archive::is_archive;
 use super::build::menu_name;
 use super::{KEYED, MenuCommand, MenuEntry, glyph_for, item};

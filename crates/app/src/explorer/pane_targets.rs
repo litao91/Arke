@@ -8,8 +8,6 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use rust_i18n::t;
-
 use crate::settings::PaneLayout;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

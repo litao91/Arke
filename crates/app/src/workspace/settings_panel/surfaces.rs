@@ -10,7 +10,6 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Context, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{card, choice, expander, row_control, row_text, set};
 use super::{Page, SettingsPanel};

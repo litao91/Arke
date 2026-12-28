@@ -15,7 +15,6 @@ use arke_core::file_tools::{
     self as files, Difference, Document, DuplicateGroup, Inventory, Item, Rename, Transfer,
 };
 use arke_core::path::validate_file_name;
-use rust_i18n::t;
 
 use super::{Tool, ToolEvent};
 use crate::shell::{FileOp, Shell};

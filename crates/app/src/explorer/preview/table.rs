@@ -9,7 +9,6 @@ use std::path::Path;
 
 use arke_core::office::{Cell, SHEET_COLS, SHEET_ROWS, Sheet, Workbook};
 use gpui::{AnyElement, ClickEvent, Context, point, prelude::*, px};
-use rust_i18n::t;
 
 use super::office::WorkbookView;
 use super::pane::PreviewPane;

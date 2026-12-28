@@ -346,7 +346,7 @@ impl Workspace {
                 None,
                 cx,
             ));
-            let hint = rust_i18n::t!("settings.appearance").into_owned();
+            let hint = t!("settings.appearance").into_owned();
             buttons.push(
                 IconButton::new("pane-appearance", Icon::Theme, hint.clone())
                     .size(IconButtonSize::Medium)

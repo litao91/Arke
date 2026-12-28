@@ -11,7 +11,6 @@ use std::time::Instant;
 use gpui::{
     AnyElement, Context, Entity, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 mod columns;
 
@@ -297,12 +296,14 @@ impl Workspace {
         cx.notify();
     }
 
+    fn pair_columns(&self) -> Columns {
+        Columns::new(2, Some([self.drawn_ratio(), 1., 1.]), 0.)
+    }
+
     fn pane_columns(&self, drawn: Shown) -> Columns {
         match drawn.layout {
             PaneLayout::Single | PaneLayout::Rows => Columns::new(1, None, 0.),
-            PaneLayout::Columns | PaneLayout::Grid => {
-                Columns::new(2, Some([self.drawn_ratio(), 1., 1.]), 0.)
-            }
+            PaneLayout::Columns | PaneLayout::Grid => self.pair_columns(),
             PaneLayout::FourColumns => {
                 let saved = self.pair().and_then(|p| p.grid?.column_splits);
                 let min = theme::scaled_px(190.) / self.panes_width_hint().max(px(1.));
@@ -340,44 +341,14 @@ impl Workspace {
         let columns = self.pane_columns(drawn);
         let syncable = self.pair_syncable();
         let pair = self.pair();
-        let synced = syncable && pair.is_some_and(|p| p.synced);
-        let comparing = pair.is_some_and(|p| p.compare.is_some());
-        // In four-pane layouts the other columns temporarily make room for the
-        // viewer. Never replace lists with an empty side preview or while the
-        // user is checking files in them. Space can still preview a checked file.
-        let active = self.active_view().read(cx);
-        let shared = if !split || covered(in_use) {
-            None
+        let (synced, comparing) = (
+            syncable && pair.is_some_and(|p| p.synced),
+            pair.is_some_and(|p| p.compare.is_some()),
+        );
+        let shared = if split {
+            self.preview_beside(&views, in_use, drawn.layout, columns, cx)
         } else {
-            let side = active.display.preview_pane && !active.columns_active();
-            if matches!(drawn.layout, PaneLayout::Grid | PaneLayout::FourColumns) {
-                let show = active.quick_look.open
-                    || (side
-                        && self.pane_tools.selecting.is_none()
-                        && !active.in_pane_pick()
-                        && active.has_preview_selection());
-                show.then(|| {
-                    SharedPreview::docked(self.panes_width_hint(), self.pane_height, columns.count)
-                })
-            } else if side {
-                let lists = views.iter().enumerate().map(|(i, view)| {
-                    let pane = view.read(cx);
-                    (
-                        columns.cell(i, views.len()).0,
-                        pane.bare_list_width(),
-                        pane.comfy_list_width(),
-                    )
-                });
-                crate::explorer::shared_preview(
-                    self.last_viewport_width,
-                    self.panes_width_hint(),
-                    lists,
-                    crate::prefs::preview_width(),
-                    crate::prefs::preview_room(),
-                )
-            } else {
-                None
-            }
+            None
         };
         let docked = shared.and_then(SharedPreview::dock_size).is_some();
         let reserve = shared.map_or(px(0.), SharedPreview::reserve);
@@ -457,6 +428,54 @@ impl Workspace {
             .map_or(0.5, |grid| grid.row_ratio.clamp(least, 1. - least))
     }
 
+    /// The pane follows the active list. A column view already previews in its last column.
+    /// The split drop zone uses this same calculation to leave room for the preview.
+    fn preview_beside(
+        &self,
+        views: &[Entity<Explorer>],
+        in_use: usize,
+        layout: PaneLayout,
+        columns: Columns,
+        cx: &gpui::App,
+    ) -> Option<SharedPreview> {
+        let host = &views[in_use];
+        if self.page_icon(host.entity_id()).is_some() {
+            return None;
+        }
+        let active = host.read(cx);
+        let side = active.display.preview_pane && !active.columns_active();
+        if matches!(layout, PaneLayout::Grid | PaneLayout::FourColumns) {
+            // Keep the other lists available for cross-pane picks. Space can
+            // still open Quick Look on a checked file.
+            let show = active.quick_look.open
+                || (side
+                    && self.pane_tools.selecting.is_none()
+                    && !active.in_pane_pick()
+                    && active.has_preview_selection());
+            return show.then(|| {
+                SharedPreview::docked(self.panes_width_hint(), self.pane_height, columns.count)
+            });
+        }
+        if !side {
+            return None;
+        }
+        let lists = views.iter().enumerate().map(|(i, view)| {
+            let pane = view.read(cx);
+            (
+                columns.cell(i, views.len()).0,
+                pane.bare_list_width(),
+                pane.comfy_list_width(),
+            )
+        });
+        crate::explorer::shared_preview(
+            self.last_viewport_width,
+            self.panes_width_hint(),
+            lists,
+            crate::prefs::preview_width(),
+            crate::prefs::preview_room(),
+        )
+    }
+
     /// The left pane's share of the width: the divider's place, but with room for both panes in
     /// a window that got narrower since.
     pub(super) fn drawn_ratio(&self) -> f32 {
@@ -468,10 +487,13 @@ impl Workspace {
     /// How far from the content's left edge the two panes meet: the ratio applies to what the
     /// shared preview leaves.
     pub(super) fn divider_at(&self) -> gpui::Pixels {
-        let reserve = self
-            .shared_preview
-            .map_or(px(0.), crate::explorer::SharedPreview::reserve);
-        (self.panes_width_hint() - reserve) * self.drawn_ratio()
+        (self.panes_width_hint() - self.preview_reserve()) * self.drawn_ratio()
+    }
+
+    /// The room the shared preview takes at the right end of the panes, its gap included.
+    fn preview_reserve(&self) -> gpui::Pixels {
+        self.shared_preview
+            .map_or(px(0.), crate::explorer::SharedPreview::reserve)
     }
 
     /// Tells the panes that came to the front since the last frame, and the ones now behind
@@ -508,9 +530,7 @@ impl Workspace {
     /// The divider between the panes moved: they share what the tab's preview leaves at that
     /// ratio, each keeping at least `pane_min()` so the top bar and columns don't get crushed.
     fn drag_pane_gutter(&mut self, x: gpui::Pixels, window: &Window, cx: &mut Context<Self>) {
-        let reserve = self
-            .shared_preview
-            .map_or(px(0.), crate::explorer::SharedPreview::reserve);
+        let reserve = self.preview_reserve();
         self.sidebar_is_rail();
         let width = window.viewport_size().width
             - theme::sidebar_width()
@@ -845,15 +865,28 @@ impl Workspace {
         } else if from == into || self.tabs[into].is_split() {
             return None;
         }
-        let room = self.panes_width_hint() - theme::paper_gap();
+        // Exactly the paper the tab goes to (#3097): beside the preview, not over it. With one
+        // side, the one it would open, whose preview follows the tab dropped there.
         let to_right = self.sides.is_none() || !self.is_right(from);
-        let width = if self.sides.is_none() {
-            room / 2.
-        } else if to_right {
-            room * (1. - self.drawn_ratio())
+        let reserve = if self.sides.is_none() {
+            let dropped = self.tabs[from].view();
+            self.preview_beside(
+                &[self.active_view().clone(), dropped.clone()],
+                1,
+                PaneLayout::Columns,
+                self.pair_columns(),
+                cx,
+            )
+            .map_or(px(0.), crate::explorer::SharedPreview::reserve)
         } else {
-            room * self.drawn_ratio() - theme::paper_gap()
+            self.preview_reserve()
         };
+        let share = if to_right {
+            1. - self.drawn_ratio()
+        } else {
+            self.drawn_ratio()
+        };
+        let width = (self.panes_width_hint() - reserve) * share - theme::paper_gap();
         let title = self.tabs[from].view().read(cx).tab_title();
         Some(
             div()
@@ -864,7 +897,7 @@ impl Workspace {
                 .bottom(theme::paper_gap())
                 .map(|zone| {
                     if to_right {
-                        zone.right(theme::paper_gap())
+                        zone.right(theme::paper_gap() + reserve)
                     } else {
                         zone.left(theme::sidebar_width())
                     }

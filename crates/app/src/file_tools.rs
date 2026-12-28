@@ -15,7 +15,6 @@ use gpui::{
     App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
     Subscription, Window, actions, prelude::*,
 };
-use rust_i18n::t;
 
 use crate::explorer::spawn_thread;
 use crate::shell::{FileOp, Shell};

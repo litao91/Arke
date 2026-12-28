@@ -6,7 +6,6 @@
 //! opts in for this split only. Normal Ctrl+click selection also works without it.
 
 use gpui::{AnyElement, Context, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::{TooltipBelowExt as _, Workspace};
 use crate::a11y::A11yExt as _;

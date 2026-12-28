@@ -9,7 +9,6 @@ use std::path::PathBuf;
 
 use arke_core::tags::{AuditStatus, NAME_MAX, Tag, TagColor, TagId, named};
 use gpui::{App, Context};
-use rust_i18n::t;
 
 use super::{TagStore, TagUndo, can_tag, tags};
 use crate::explorer::ops::UndoHistory;

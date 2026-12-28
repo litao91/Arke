@@ -13,7 +13,6 @@ use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, Pixels, Render, Window, div, prelude::*,
     uniform_list,
 };
-use rust_i18n::t;
 
 use super::{
     CONTEXT, CloseFileTool, FileToolDialog, NextToolPage, Plan, PreviewFileTool, PreviousToolPage,

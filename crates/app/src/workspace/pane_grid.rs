@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use gpui::{AnyElement, App, Context, Entity, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::{Tab, TooltipBelowExt as _, Workspace};
 use crate::a11y::A11yExt as _;
