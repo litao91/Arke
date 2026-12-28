@@ -432,6 +432,7 @@ menu_entries! {
         | C::FitColumns
         | C::ResetColumnOrder
         | C::ToggleTag(_)
+        | C::AuditStatus(_)
         | C::MakeTag
         | C::TurnTags(_)
         | C::SelectAllText

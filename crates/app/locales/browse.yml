@@ -5767,24 +5767,6 @@ preview.nothing_selected:
   uk: Виберіть елемент, щоб переглянути його
   sk: Vyberte položku, aby sa zobrazila jej ukážka
   cs: Vyberte položku pro zobrazení náhledu
-preview.info:
-  en: Info
-  zh-TW: 資訊
-  zh-CN: 信息
-  de: Info
-  es: Información
-  pt-BR: Informações
-  ja: 情報
-  ru: "Сведения"
-  fr: "Infos"
-  ko: "정보"
-  th: "ข้อมูล"
-  vi: Thông tin
-  it: Info
-  pl: Informacje
-  uk: Інформація
-  sk: Informácie
-  cs: Informace
 preview.hide_info:
   en: Hide details
   zh-TW: 隱藏詳細資料

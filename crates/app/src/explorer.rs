@@ -149,7 +149,9 @@ pub(crate) use dnd::{
 pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
 // The icon sizes' Ctrl+wheel and pinch steps, which the Recycle Bin's views take too (#1042).
-pub(crate) use icons::{ZoomList, ZoomTarget, zoom as icon_zoom};
+pub(crate) use icons::{
+    ZoomList, ZoomTarget, lines_per_notch, take_steps, wheel_notches, zoom as icon_zoom,
+};
 pub(crate) use layout::{SharedPreview, col_gap, shared_preview};
 #[cfg(any(windows, test))]
 pub(crate) use menu::learn_warmed_menu;

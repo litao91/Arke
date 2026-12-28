@@ -11,7 +11,6 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, Pixels, Render, Window, div, prelude::*,
-    uniform_list,
 };
 
 use super::{
@@ -22,6 +21,7 @@ use crate::a11y::A11yExt as _;
 use crate::components::{
     Button, ButtonVariant, Checkbox, Dialog, DialogButtons, DialogWidth, error_line,
 };
+use crate::explorer::{item_list, scrolled};
 use crate::net_dialog::{field, label};
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
@@ -275,17 +275,16 @@ impl FileToolDialog {
         let count = plan.len();
         let row = theme::scaled_px(32.);
         let available = (window.viewport_size().height * 0.28).max(row);
-        let list = uniform_list(
+        let list = item_list(
             ("file-tool-rows", self.tool as usize),
             count,
+            &self.scroll,
             cx.processor(|this, range: Range<usize>, _, cx| {
                 range
                     .map(|i| this.preview_row(i, cx))
                     .collect::<Vec<AnyElement>>()
             }),
-        )
-        .track_scroll(&self.scroll)
-        .size_full();
+        );
         let caption = if self.tool == Tool::Duplicates {
             format!(
                 "{}   ·   {} / {count}",
@@ -323,30 +322,24 @@ impl FileToolDialog {
                                     this.checked = plan.redundant_copies();
                                 }
                             } else {
-                                this.checked.clear();
+                                this.checked = super::DuplicateChecks::default();
                             }
                             cx.notify();
                         })),
                 )
             })
             .child(
-                div()
+                scrolled(list, &self.scroll, &self.scrollbar)
                     .id("file-tool-results")
                     .a11y(gpui::Role::List, self.tool.title())
                     .aria_size_of_set(count)
-                    .relative()
                     .flex_none()
                     .debug_selector(|| "file-tool-results".into())
                     .h((row * count.min(8) as f32).min(available))
                     .overflow_hidden()
                     .rounded(theme::r_8())
                     .border_1()
-                    .border_color(theme::line())
-                    .child(list)
-                    .child(crate::scrollbar::scrollbar(
-                        self.scroll.0.borrow().base_handle.clone(),
-                        std::rc::Rc::clone(&self.scrollbar),
-                    )),
+                    .border_color(theme::line()),
             )
             .into_any_element()
     }
@@ -367,24 +360,21 @@ impl FileToolDialog {
             .px(theme::s_8())
             .text_size(theme::fs_12())
             .tooltip_below(text.clone());
-        if self.tool == Tool::Duplicates {
+        if let Plan::Duplicates { groups, rows } = plan.as_ref() {
+            let key = rows[i];
+            let copies = groups[key.0].files.len();
+            let scan = Arc::clone(plan);
             let entity = cx.weak_entity();
             row = row.child(
-                Checkbox::new(("tool-pick", i), text, self.checked.contains(&i))
+                Checkbox::new(("tool-pick", i), text, self.checked.contains(key))
                     .key_stop()
-                    .disabled(!plan.can_check(&self.checked, i))
+                    .disabled(!self.checked.can_check(key, copies))
                     .on_toggle(move |wanted, _, cx| {
                         let _ = entity.update(cx, |this, cx| {
-                            if !wanted {
-                                this.checked.remove(&i);
-                            } else if this
-                                .plan
-                                .as_ref()
-                                .is_some_and(|p| p.can_check(&this.checked, i))
-                            {
-                                this.checked.insert(i);
+                            if this.plan.as_ref().is_some_and(|p| Arc::ptr_eq(p, &scan)) {
+                                this.checked.set(key, copies, wanted);
+                                cx.notify();
                             }
-                            cx.notify();
                         });
                     }),
             );

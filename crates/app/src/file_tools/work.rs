@@ -5,7 +5,7 @@
 //! Local file tool requests. Both preparing and applying a plan run on workers. The
 //! main thread only displays the plan and dispatches native Arke operations.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,6 +20,53 @@ use super::{Tool, ToolEvent};
 use crate::shell::{FileOp, Shell};
 
 pub(super) type Tags = BTreeMap<PathBuf, Vec<String>>;
+
+/// Files marked for recycling, indexed within each group of an immutable scan.
+/// A group's remaining copies can be checked without scanning its visible rows.
+#[derive(Clone, Default)]
+pub(super) struct DuplicateChecks {
+    by_group: BTreeMap<usize, HashSet<usize>>,
+    count: usize,
+}
+
+impl DuplicateChecks {
+    pub(super) fn len(&self) -> usize {
+        self.count
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    pub(super) fn contains(&self, (group, file): (usize, usize)) -> bool {
+        self.by_group
+            .get(&group)
+            .is_some_and(|files| files.contains(&file))
+    }
+
+    /// The last copy cannot be checked, but any checked copy can be unchecked.
+    pub(super) fn can_check(&self, (group, file): (usize, usize), copies: usize) -> bool {
+        file < copies
+            && self.by_group.get(&group).map_or(copies > 1, |files| {
+                files.len() + 1 < copies || files.contains(&file)
+            })
+    }
+
+    pub(super) fn set(&mut self, key @ (group, file): (usize, usize), copies: usize, wanted: bool) {
+        if wanted {
+            if self.can_check(key, copies) && self.by_group.entry(group).or_default().insert(file) {
+                self.count += 1;
+            }
+        } else if let Some(files) = self.by_group.get_mut(&group)
+            && files.remove(&file)
+        {
+            self.count -= 1;
+            if files.is_empty() {
+                self.by_group.remove(&group);
+            }
+        }
+    }
+}
 
 /// A snapshot of the folder, selection and form. Changing tabs, panes or selection cannot
 /// redirect the operation after the user has reviewed its paths.
@@ -118,33 +165,20 @@ impl Plan {
 
     /// Rows are grouped in the same order as the scan. On a tie keep the first path
     /// in that order, even if the filesystem reports no modification times.
-    pub(super) fn redundant_copies(&self) -> BTreeSet<usize> {
-        let mut selected = BTreeSet::new();
+    pub(super) fn redundant_copies(&self) -> DuplicateChecks {
+        let mut selected = DuplicateChecks::default();
         if let Self::Duplicates { groups, .. } = self {
-            let mut start = 0;
-            for group in groups {
+            for (g, group) in groups.iter().enumerate() {
                 let files = &group.files;
                 let keep = (0..files.len()).rev().max_by_key(|&i| files[i].modified);
-                selected.extend(
-                    (0..files.len())
-                        .filter(|&i| Some(i) != keep)
-                        .map(|i| start + i),
-                );
-                start += files.len();
+                for i in 0..files.len() {
+                    if Some(i) != keep {
+                        selected.set((g, i), files.len(), true);
+                    }
+                }
             }
         }
         selected
-    }
-
-    /// Always leave a verified copy in each group. A change on disk requires a fresh scan.
-    pub(super) fn can_check(&self, checked: &BTreeSet<usize>, row: usize) -> bool {
-        let Self::Duplicates { rows, groups } = self else {
-            return false;
-        };
-        let (group, index) = rows[row];
-        let first = row - index;
-        let count = groups[group].files.len();
-        checked.contains(&row) || checked.range(first..first + count).count() + 1 < count
     }
 }
 
@@ -430,18 +464,15 @@ fn unchanged(cancel: &AtomicBool, source: &Item) -> io::Result<()> {
 
 fn validate_duplicates(
     groups: &[DuplicateGroup],
-    rows: &[(usize, usize)],
-    checked: &BTreeSet<usize>,
+    checked: &DuplicateChecks,
     cancel: &AtomicBool,
 ) -> io::Result<Vec<PathBuf>> {
-    let mut selected: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
-    for &row in checked {
-        let &(g, f) = rows.get(row).ok_or(io::ErrorKind::InvalidInput)?;
-        selected.entry(g).or_default().insert(f);
-    }
     let mut paths = Vec::new();
-    for (g, chosen) in selected {
-        let group = &groups[g];
+    for (&g, chosen) in &checked.by_group {
+        let group = groups.get(g).ok_or(io::ErrorKind::InvalidInput)?;
+        if chosen.iter().any(|&f| f >= group.files.len()) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let mut kept = false;
         for (f, file) in group.files.iter().enumerate() {
             let recycle = chosen.contains(&f);
@@ -474,7 +505,7 @@ impl Plan {
     )]
     pub(super) fn apply(
         &self,
-        selection: &BTreeSet<usize>,
+        selection: &DuplicateChecks,
         shell: &Arc<dyn Shell>,
         cancel: &AtomicBool,
     ) -> io::Result<ToolEvent> {
@@ -541,8 +572,8 @@ impl Plan {
                     .collect();
                 Ok(ToolEvent::Run(ops))
             }
-            Self::Duplicates { groups, rows } => {
-                validate_duplicates(groups, rows, selection, cancel).map(ToolEvent::Recycle)
+            Self::Duplicates { groups, .. } => {
+                validate_duplicates(groups, selection, cancel).map(ToolEvent::Recycle)
             }
             Self::Collect(changes) => {
                 let dest = changes
@@ -633,25 +664,21 @@ mod tests {
             std::fs::write(path, "abc").unwrap();
         }
         let stop = AtomicBool::new(false);
-        let plan = Plan::Duplicates {
-            groups: files::duplicates(root.path(), false, &stop).unwrap(),
-            rows: vec![(0, 0), (0, 1), (0, 2)],
-        };
-        let Plan::Duplicates { groups, rows } = &plan else {
-            unreachable!()
-        };
-        let selected = BTreeSet::from([0, 2]);
-        assert!(plan.can_check(&selected, 0));
-        assert!(!plan.can_check(&selected, 1));
-        assert!(plan.can_check(&BTreeSet::from([2]), 0));
-        let validate =
-            |checked: &BTreeSet<usize>| validate_duplicates(groups, rows, checked, &stop);
+        let groups = files::duplicates(root.path(), false, &stop).unwrap();
+        let mut selected = DuplicateChecks::default();
+        selected.set((0, 0), 3, true);
+        selected.set((0, 2), 3, true);
+        let validate = |checked: &DuplicateChecks| validate_duplicates(&groups, checked, &stop);
         assert_eq!(
             validate(&selected).unwrap(),
             [files[0].clone(), files[2].clone()]
         );
-        assert!(validate(&BTreeSet::from([0, 1, 2])).is_err());
-        assert!(validate(&BTreeSet::from([3])).is_err());
+        // Reject invalid or stale choices independently of the dialog's safeguards.
+        for (group, file) in [(0, 1), (0, 3), (1, 0)] {
+            let mut invalid = selected.clone();
+            invalid.by_group.entry(group).or_default().insert(file);
+            assert!(validate(&invalid).is_err());
+        }
         // Even a change with identical size and timestamp must invalidate the plan.
         let kept = &files[1];
         let time = kept.metadata().unwrap().modified().unwrap();
@@ -664,6 +691,24 @@ mod tests {
             .unwrap();
         assert!(validate(&selected).is_err());
         assert_eq!(std::fs::read(&files[0]).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn duplicate_checks_keep_the_last_copy_and_ignore_repeated_events() {
+        let mut selected = DuplicateChecks::default();
+        for file in [0, 0, 3, 2, 1] {
+            selected.set((0, file), 3, true);
+        }
+        assert_eq!(selected.len(), 2);
+        assert!(selected.can_check((0, 0), 3));
+        assert!(!selected.can_check((0, 1), 3));
+        assert!(!selected.can_check((1, 0), 1));
+        for file in [0, 0, 2] {
+            selected.set((0, file), 3, false);
+        }
+        assert!(selected.is_empty());
+        assert!(selected.by_group.is_empty());
+        assert!(selected.can_check((0, 1), 3));
     }
 
     #[test]
@@ -690,9 +735,12 @@ mod tests {
             rows: vec![(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)],
         };
         let selected = plan.redundant_copies();
-        assert_eq!(selected, BTreeSet::from([0, 2, 4]));
-        assert!(!plan.can_check(&selected, 1));
-        assert!(!plan.can_check(&selected, 3));
+        assert_eq!(selected.len(), 3);
+        for key in [(0, 0), (0, 2), (1, 1)] {
+            assert!(selected.contains(key));
+        }
+        assert!(!selected.can_check((0, 1), 3));
+        assert!(!selected.can_check((1, 0), 2));
     }
 
     #[test]

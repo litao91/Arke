@@ -5,7 +5,6 @@
 //! File and audit commands shared by the palette and the pane toolbar. A dialog keeps the
 //! paths it opened on. A plan is invalidated whenever an option or field changes.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +18,7 @@ use gpui::{
 use crate::explorer::spawn_thread;
 use crate::shell::{FileOp, Shell};
 use crate::text_input::{InputEvent, TextInput};
-use work::{Plan, Request, Tags};
+use work::{DuplicateChecks, Plan, Request, Tags};
 
 mod display;
 mod work;
@@ -185,7 +184,7 @@ pub(crate) struct FileToolDialog {
     plan: Option<Arc<Plan>>,
     scroll: gpui::UniformListScrollHandle,
     scrollbar: crate::scrollbar::ScrollbarDrag,
-    checked: BTreeSet<usize>,
+    checked: DuplicateChecks,
     problem: Option<String>,
 }
 
@@ -228,7 +227,7 @@ impl FileToolDialog {
             plan: None,
             scroll: gpui::UniformListScrollHandle::new(),
             scrollbar: crate::scrollbar::ScrollbarDrag::default(),
-            checked: BTreeSet::new(),
+            checked: DuplicateChecks::default(),
             problem: None,
         };
         dialog.choose(tool, window, cx);
@@ -281,7 +280,7 @@ impl FileToolDialog {
         if self.plan.take().is_some() {
             self.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
         }
-        self.checked.clear();
+        self.checked = DuplicateChecks::default();
         self.problem = None;
         cx.notify();
     }
